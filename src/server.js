@@ -1,10 +1,8 @@
-import { env } from './config/env.js';
 import { createApp } from './app.js';
 import { connectDB, disconnectDB } from './config/db.js';
+import './config/dns.js';
+import { env } from './config/env.js';
 import { logger } from './utils/logger.js';
-import dns from 'node:dns';
-
-dns.setServers(['8.8.8.8', '1.1.1.1']);
 
 const server = createApp(env).listen(env.port, (error) => {
   if (error) {
