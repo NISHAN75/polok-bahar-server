@@ -1,0 +1,37 @@
+import express from 'express';
+import cors from 'cors';
+import helmet from 'helmet';
+import morgan from 'morgan';
+import { rateLimit } from 'express-rate-limit';
+import routes from './routes/index.js';
+import { notFound } from './middleware/notFound.middleware.js';
+import { errorHandler } from './middleware/error.middleware.js';
+import { AppError } from './utils/AppError.js';
+
+export function createApp({ nodeEnv, clientOrigins }) {
+  const app = express();
+  app.use(helmet());
+  // Logs the path without the query string, which may carry private values.
+  morgan.token('path', (req) => req.originalUrl.split('?')[0]);
+  app.use(morgan(':method :path :status :response-time ms', { skip: () => nodeEnv === 'test' }));
+  app.use(cors({
+    origin(origin, done) {
+      // Requests without an Origin header (curl, uptime monitors) are not subject to CORS.
+      if (!origin || clientOrigins.includes(origin)) return done(null, true);
+      return done(new AppError(403, 'Origin not allowed'));
+    },
+  }));
+  app.use('/api', rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: 300,
+    standardHeaders: 'draft-8',
+    legacyHeaders: false,
+    message: { success: false, message: 'Too many requests. Try again later.' },
+  }));
+  app.use(express.json({ limit: '100kb' }));
+  app.use(express.urlencoded({ extended: false, limit: '100kb' }));
+  app.use('/api/v1', routes);
+  app.use(notFound);
+  app.use(errorHandler);
+  return app;
+}
