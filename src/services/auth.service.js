@@ -12,7 +12,7 @@ const expiry = (token) => new Date(verifyRefresh(token).exp * 1000);
 const expired = () => new AppError(401, 'Session expired. Please sign in again.');
 
 export const publicUser = (user) => ({
-  id: user.id, name: user.name, email: user.email, phone: user.phone,
+  id: user.id, name: user.name, email: user.email, phone: user.phone, avatar: user.avatar,
   role: user.role, permissions: permissionsFor(user), lastLogin: user.lastLogin,
 });
 

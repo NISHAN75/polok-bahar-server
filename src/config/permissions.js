@@ -3,15 +3,18 @@ export const ROLES = ['owner', 'admin', 'manager', 'accountant', 'sales', 'inven
 
 const view = (...m) => m.map((x) => `${x}:view`);
 const manage = (...m) => m.flatMap((x) => [`${x}:view`, `${x}:manage`]);
-export const ALL_PERMISSIONS = manage(...MODULES);
+// Categories use finer actions than view/manage, in the same permission list.
+const category = (...actions) => actions.map((a) => `categories:${a}`);
+const product = (...actions) => actions.map((a) => `products:${a}`);
+export const ALL_PERMISSIONS = [...manage(...MODULES), ...category('view', 'create', 'update', 'delete'), ...product('create', 'update', 'delete'), 'products:view'].filter((p, i, all) => all.indexOf(p) === i);
 
 const rolePermissions = {
   owner: ALL_PERMISSIONS,
   admin: ALL_PERMISSIONS.filter((p) => p !== 'settings:manage'),
-  manager: [...manage('products', 'inventory', 'sales', 'purchases', 'customers', 'suppliers', 'pawn', 'expenses'), ...view('dashboard', 'goldRate', 'accounting', 'reports', 'employees')],
+  manager: [...product('create', 'update'), ...category('view', 'create', 'update'), ...manage('products', 'inventory', 'sales', 'purchases', 'customers', 'suppliers', 'pawn', 'expenses'), ...view('dashboard', 'goldRate', 'accounting', 'reports', 'employees')],
   accountant: [...manage('accounting', 'expenses'), ...view('dashboard', 'reports', 'sales', 'purchases', 'customers', 'suppliers')],
-  sales: [...manage('sales', 'customers'), ...view('dashboard', 'products', 'inventory', 'goldRate')],
-  inventory: [...manage('products', 'inventory'), ...view('dashboard', 'goldRate', 'purchases', 'suppliers')],
+  sales: [...category('view'), ...manage('sales', 'customers'), ...view('dashboard', 'products', 'inventory', 'goldRate')],
+  inventory: [...product('create', 'update'), ...category('view', 'create', 'update'), ...manage('products', 'inventory'), ...view('dashboard', 'goldRate', 'purchases', 'suppliers')],
   pawn: [...manage('pawn', 'customers'), ...view('dashboard', 'goldRate')],
 };
 
