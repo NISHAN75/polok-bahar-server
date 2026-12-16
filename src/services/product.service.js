@@ -2,8 +2,10 @@ import mongoose from 'mongoose';
 import { FOLDERS } from '../config/cloudinary.js';
 import { Category } from '../models/Category.js';
 import { Product } from '../models/Product.js';
+import { ProductItem } from '../models/ProductItem.js';
 import { AppError } from '../utils/AppError.js';
 import { PURITIES } from '../utils/goldRate.js';
+import { part } from '../utils/weight.js';
 import { releaseImage, uploadImage } from './image.service.js';
 
 export const MAX_IMAGES = 5;
@@ -36,7 +38,16 @@ export async function list({ search, status, category, purity, page, limit }) {
     Product.find(filter).sort({ createdAt: -1, _id: -1 }).skip((current - 1) * size).limit(size).populate('category', 'nameBn nameEn isActive'),
     Product.countDocuments(filter),
   ]);
-  return { data: data.map((product) => product.toObject()), pagination: { page: current, limit: size, total, pages: Math.max(Math.ceil(total / size), 1) } };
+  // Total net weight of the pieces still in stock, for the table's Net Weight column.
+  const totals = new Map((await ProductItem.aggregate([
+    { $match: { product: { $in: data.map((product) => product._id) }, status: 'in_stock' } },
+    { $group: { _id: '$product', netPoints: { $sum: '$netPoints' }, pieces: { $sum: 1 } } },
+  ])).map((row) => [String(row._id), row]));
+  const withWeight = (product) => {
+    const total = totals.get(String(product._id));
+    return { ...product.toObject(), pieces: total?.pieces ?? 0, net: part(total?.netPoints ?? 0) };
+  };
+  return { data: data.map(withWeight), pagination: { page: current, limit: size, total, pages: Math.max(Math.ceil(total / size), 1) } };
 }
 
 async function checkCategory(id) {

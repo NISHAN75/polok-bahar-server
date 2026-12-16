@@ -101,10 +101,19 @@ export async function getItem(id) {
 }
 
 export async function updateItem(id, data, userId) {
+  
   const item = await ProductItem.findById(id);
   if (!item) throw notFound();
   if (item.status !== 'in_stock') throw new AppError(409, 'Only items in stock can be edited');
-  item.set({ ...data, updatedBy: userId });
+  const product = await Product.findById(item.product);
+  item.set({ ...data, purity: product.purity, updatedBy: userId });
   await guard(item.save());
   return getItem(id);
+}
+
+export async function deleteItem(id) {
+  const item = await ProductItem.findOneAndDelete({ _id: id, status: 'in_stock' });
+  if (item) return;
+  if (await ProductItem.exists({ _id: id })) throw new AppError(409, 'Only items in stock can be deleted');
+  throw notFound();
 }

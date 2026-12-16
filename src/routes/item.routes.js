@@ -10,4 +10,5 @@ router.use(authenticate);
 router.get('/', can('view'), controller.listAll);
 router.get('/:id', can('view'), ids, controller.get);
 router.patch('/:id', can('update'), ids, validateItemChange, controller.update);
+router.delete('/:id', can('delete'), ids, controller.remove);
 export default router;
