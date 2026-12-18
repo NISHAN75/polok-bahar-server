@@ -2,9 +2,12 @@ import mongoose from 'mongoose';
 import { Product } from '../models/Product.js';
 import { ProductItem } from '../models/ProductItem.js';
 import { AppError } from '../utils/AppError.js';
-import { dhakaDate } from '../utils/goldRate.js';
+import { dhakaDate, PURITIES } from '../utils/goldRate.js';
+import { pagination, paging } from '../utils/query.js';
+import { AVAILABLE, statusMovement } from '../utils/stock.js';
 import { goldValue, part } from '../utils/weight.js';
 import { getCurrentRates } from './goldRate.service.js';
+import { productFilters, recordMovements } from './inventory.service.js';
 
 const PRODUCT_FIELDS = 'nameBn nameEn sku purity makingCharge otherCharges';
 const notFound = () => new AppError(404, 'Item not found');
@@ -40,29 +43,26 @@ async function shape(items, fixedProduct) {
   });
 }
 
-const paging = (page, limit, fallback) => ({
-  current: Math.min(Math.max(parseInt(page, 10) || 1, 1), 10000),
-  size: Math.min(Math.max(parseInt(limit, 10) || fallback, 1), 100),
-});
-const pagination = (current, size, total) => ({ page: current, limit: size, total, pages: Math.max(Math.ceil(total / size), 1) });
+async function transaction(work) {
+  const session = await mongoose.startSession();
+  try {
+    return await session.withTransaction(() => work(session));
+  } finally {
+    await session.endSession();
+  }
+}
 
 export async function createItems(productId, list, userId) {
   const product = await Product.findById(productId);
   if (!product) throw new AppError(404, 'Product not found');
-  const session = await mongoose.startSession();
-  let created;
-  try {
-    // The counter and the items change together, so serial numbers never repeat or skip.
-    await session.withTransaction(async () => {
-      const { lastSerial } = await Product.findOneAndUpdate({ _id: productId }, { $inc: { lastSerial: list.length } }, { returnDocument: 'after', session });
-      const first = lastSerial - list.length + 1;
-      created = await ProductItem.insertMany(list.map((item, i) => ({ ...item, purity: item.purity ?? product.purity, product: productId, serial: first + i, createdBy: userId, updatedBy: userId })), { session });
-    });
-  } catch (error) {
-    await guard(Promise.reject(error));
-  } finally {
-    await session.endSession();
-  }
+  // The counter, the items and their history are saved together or not at all.
+  const created = await guard(transaction(async (session) => {
+    const { lastSerial } = await Product.findOneAndUpdate({ _id: productId }, { $inc: { lastSerial: list.length } }, { returnDocument: 'after', session });
+    const first = lastSerial - list.length + 1;
+    const items = await ProductItem.insertMany(list.map((item, i) => ({ ...item, purity: item.purity ?? product.purity, product: productId, serial: first + i, createdBy: userId, updatedBy: userId })), { session });
+    await recordMovements(items.map((item) => ({ item, type: 'IN', toStatus: AVAILABLE, change: item.netPoints })), userId, session);
+    return items;
+  }));
   return shape(created, product);
 }
 
@@ -80,18 +80,17 @@ export async function listItems(productId, { status, page, limit }) {
 }
 
 // Items of every product: the main table.
-export async function listAllItems({ search, status, page, limit }) {
-  const filter = status && status !== 'all' ? { status: String(status) } : {};
-  if (typeof search === 'string' && search.trim()) {
-    const pattern = new RegExp(search.trim().slice(0, 80).normalize('NFC').replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
-    filter.product = { $in: await Product.find({ $or: ['nameBn', 'nameEn', 'sku'].map((field) => ({ [field]: pattern })) }).distinct('_id') };
-  }
+export async function listAllItems({ search, status, category, purity, page, limit }) {
+  const filter = await productFilters({ search, category }, ['barcode']);
+  if (status && status !== 'all') filter.status = String(status);
+  if (PURITIES.includes(purity)) filter.purity = purity;
   const { current, size } = paging(page, limit, 20);
   const [items, total] = await Promise.all([
     ProductItem.find(filter).sort({ createdAt: -1, _id: -1 }).skip((current - 1) * size).limit(size).populate('product', PRODUCT_FIELDS),
     ProductItem.countDocuments(filter),
   ]);
-  return { data: await shape(items), pagination: pagination(current, size, total) };
+  // An item whose product was deleted earlier must not crash the list.
+  return { data: await shape(items.filter((item) => item.product)), pagination: pagination(current, size, total) };
 }
 
 export async function getItem(id) {
@@ -101,19 +100,42 @@ export async function getItem(id) {
 }
 
 export async function updateItem(id, data, userId) {
-  
-  const item = await ProductItem.findById(id);
-  if (!item) throw notFound();
-  if (item.status !== 'in_stock') throw new AppError(409, 'Only items in stock can be edited');
-  const product = await Product.findById(item.product);
-  item.set({ ...data, purity: product.purity, updatedBy: userId });
-  await guard(item.save());
+  await guard(transaction(async (session) => {
+    const item = await ProductItem.findById(id).session(session);
+    if (!item) throw notFound();
+    if (item.status !== AVAILABLE) throw new AppError(409, 'Only available items can be edited');
+    const before = item.netPoints;
+    // The item keeps its own purity, even if the product's purity changed later.
+    item.set({ ...data, updatedBy: userId });
+    await item.save({ session });
+    if (item.netPoints !== before) {
+      await recordMovements([{ item, type: 'ADJUST', fromStatus: AVAILABLE, toStatus: AVAILABLE, change: item.netPoints - before, note: 'Weight edited' }], userId, session);
+    }
+  }));
   return getItem(id);
 }
 
-export async function deleteItem(id) {
-  const item = await ProductItem.findOneAndDelete({ _id: id, status: 'in_stock' });
-  if (item) return;
-  if (await ProductItem.exists({ _id: id })) throw new AppError(409, 'Only items in stock can be deleted');
-  throw notFound();
+export async function changeStatus(id, { status, note }, userId) {
+  await transaction(async (session) => {
+    const item = await ProductItem.findById(id).session(session);
+    if (!item) throw notFound();
+    const from = item.status;
+    if (from === status) throw new AppError(409, 'The item already has this status');
+    item.set({ status, updatedBy: userId });
+    await item.save({ session });
+    await recordMovements([{ item, ...statusMovement(from, status, item.netPoints), fromStatus: from, toStatus: status, note }], userId, session);
+  });
+  return getItem(id);
+}
+
+// For wrong entries only. The history keeps a "removed" record.
+export async function deleteItem(id, userId) {
+  await transaction(async (session) => {
+    const item = await ProductItem.findOneAndDelete({ _id: id, status: AVAILABLE }, { session });
+    if (!item) {
+      if (await ProductItem.exists({ _id: id }).session(session)) throw new AppError(409, 'Only available items can be deleted');
+      throw notFound();
+    }
+    await recordMovements([{ item, type: 'OUT', fromStatus: AVAILABLE, change: -item.netPoints, note: 'Removed' }], userId, session);
+  });
 }

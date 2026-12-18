@@ -3,6 +3,7 @@ import { FOLDERS } from '../config/cloudinary.js';
 import { Category } from '../models/Category.js';
 import { Product } from '../models/Product.js';
 import { ProductItem } from '../models/ProductItem.js';
+import { StockMovement } from '../models/StockMovement.js';
 import { AppError } from '../utils/AppError.js';
 import { PURITIES } from '../utils/goldRate.js';
 import { part } from '../utils/weight.js';
@@ -69,8 +70,11 @@ export async function update(id, data, userId) {
   return get(id);
 }
 
-// Inventory and Sales must add their reference checks here before deleting.
+// A product with stock or stock history is deactivated, never deleted.
 export async function remove(id) {
+  if (await ProductItem.exists({ product: id }) || await StockMovement.exists({ product: id })) {
+    throw new AppError(409, 'This product has stock history. Deactivate it instead.');
+  }
   const product = await Product.findByIdAndDelete(id);
   if (!product) throw notFound();
   await Promise.all(product.images.map((image) => releaseImage(image.publicId)));

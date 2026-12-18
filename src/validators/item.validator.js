@@ -1,5 +1,6 @@
 import { AppError } from '../utils/AppError.js';
 import { PURITIES } from '../utils/goldRate.js';
+import { SETTABLE_STATUSES } from '../utils/stock.js';
 import { toPoints } from '../utils/weight.js';
 
 const fail = (message) => { throw new AppError(400, message); };
@@ -34,5 +35,12 @@ export function validateItemChange(req, res, next) {
   const item = readItem(req.body, true);
   if (!Object.keys(item).length) fail('Nothing to update');
   req.body = item;
+  next();
+}
+export function validateItemStatus(req, res, next) {
+  const { status, note } = req.body ?? {};
+  if (!SETTABLE_STATUSES.includes(status)) fail('Invalid status');
+  if (typeof note !== 'string' || !note.trim() || note.trim().length > 300) fail('A note of up to 300 characters is required');
+  req.body = { status, note: note.trim() };
   next();
 }
