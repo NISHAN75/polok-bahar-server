@@ -3,11 +3,13 @@ import { Product } from '../models/Product.js';
 import { ProductItem } from '../models/ProductItem.js';
 import { AppError } from '../utils/AppError.js';
 import { dhakaDate, PURITIES } from '../utils/goldRate.js';
+import { priceItem } from '../utils/pricing.js';
 import { pagination, paging } from '../utils/query.js';
 import { AVAILABLE, statusMovement } from '../utils/stock.js';
-import { goldValue, part } from '../utils/weight.js';
+import { part } from '../utils/weight.js';
 import { getCurrentRates } from './goldRate.service.js';
 import { productFilters, recordMovements } from './inventory.service.js';
+
 
 const PRODUCT_FIELDS = 'nameBn nameEn sku purity makingCharge otherCharges';
 const notFound = () => new AppError(404, 'Item not found');
@@ -24,7 +26,7 @@ async function shape(items, fixedProduct) {
   return items.map((item) => {
     const product = fixedProduct ?? item.product;
     const rate = rates.get(item.purity);
-    const value = rate ? goldValue(item.netPoints, rate.ratePerGram) : null;
+    const price = rate ? priceItem({ points: item.netPoints, ratePerGram: rate.ratePerGram, makingCharge: product.makingCharge, otherCharges: product.otherCharges }) : null;
     return {
       _id: item._id,
       productId: product._id,
@@ -35,8 +37,8 @@ async function shape(items, fixedProduct) {
       status: item.status,
       barcode: item.barcode ?? '',
       net: part(item.netPoints), // { vori, ana, roti, point, points, grams }
-      goldValue: value,
-      sellingPrice: rate ? Math.round((value + product.makingCharge + product.otherCharges) * 100) / 100 : null, // BDT
+      goldValue: price?.goldValue ?? null,
+      sellingPrice: price?.total ?? null, // BDT
       rate: rate ? { ratePerGram: rate.ratePerGram, effectiveDate: rate.effectiveDate, isOld: rate.effectiveDate < dhakaDate() } : null,
       createdAt: item.createdAt,
     };
