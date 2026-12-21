@@ -16,6 +16,8 @@ const schema = new mongoose.Schema({
   change: { type: Number, required: true },
   note: { type: String, trim: true, maxlength: 300, default: '' },
   performedBy: { type: ObjectId, ref: 'User', required: true },
+  // Set only on movements made by a sale or its cancellation. Older and manual movements have no invoice.   <-- NEW (Change A)
+  invoice: { type: ObjectId, ref: 'SalesInvoice' },                                                          // <-- NEW (Change A)
   createdAt: { type: Date, default: Date.now },
 });
 
@@ -23,6 +25,7 @@ schema.index({ createdAt: -1 });
 schema.index({ type: 1, createdAt: -1 });
 schema.index({ item: 1 });
 schema.index({ product: 1 });
+schema.index({ invoice: 1 }, { partialFilterExpression: { invoice: { $exists: true } } });                  // <-- NEW (Change B)
 
 // Append-only: history is never edited or deleted.
 const blocked = () => { throw new Error('Stock history cannot be changed or deleted'); };
