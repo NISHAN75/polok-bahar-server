@@ -101,6 +101,23 @@ describe('Customers (Phase 08)', { skip }, () => {
     assert.equal((await search('করিম')).length, 0);
   });
 
+  it('totals completed sales across pages, without cancelled or other customers', async () => {
+    const id = (await add()).body.data._id;
+    const invoices = mongoose.connection.collection('salesinvoices');
+    const row = (grandTotal, status = 'completed', customer = { customerId: new mongoose.Types.ObjectId(id) }) =>
+      ({ invoiceNo: randomUUID(), customer, items: [{ item: new mongoose.Types.ObjectId() }], grandTotal, status, createdAt: new Date() });
+    await invoices.insertMany([
+      ...Array.from({ length: 11 }, () => row(100.1)),
+      row(50, 'completed', { phone: '01712-345678' }),
+      row(999, 'cancelled'),
+      row(777, 'completed', { customerId: new mongoose.Types.ObjectId() }),
+    ]);
+    const { body } = await call('GET', `/customers/${id}/sales?page=2`, 'sales');
+    assert.equal(body.totalSales, 1151.1);
+    await invoices.deleteMany({});
+    assert.equal((await call('GET', `/customers/${id}/sales`, 'sales')).body.totalSales, 0);
+  });
+
   it('enforces permissions and rejects unknown or invalid fields', async () => {
     assert.equal((await add({}, 'accountant')).status, 403);
     assert.equal((await call('GET', '/customers', 'accountant')).status, 200);

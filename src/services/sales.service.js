@@ -174,10 +174,12 @@ export async function listCustomerSales(customerId, { page, limit }) {
     { 'customer.customerId': null, 'customer.phone': phonePattern(customer.mobileKey) },
   ] };
   const { current, size } = paging(page, limit, 10);
-  const [rows, total] = await Promise.all([
+  const [rows, total, [sum]] = await Promise.all([
     SalesInvoice.find(filter).select('invoiceNo customer.customerId items.item grandTotal status createdAt')
       .sort({ createdAt: -1, _id: -1 }).skip((current - 1) * size).limit(size),
     SalesInvoice.countDocuments(filter),
+    // All pages, completed invoices only: a cancelled sale is not counted.
+    SalesInvoice.aggregate([{ $match: { ...filter, status: 'completed' } }, { $group: { _id: null, amount: { $sum: '$grandTotal' } } }]),
   ]);
   const data = rows.map((row) => ({
     _id: row._id,
@@ -188,5 +190,5 @@ export async function listCustomerSales(customerId, { page, limit }) {
     status: row.status,
     linked: Boolean(row.customer?.customerId),
   }));
-  return { data, pagination: pagination(current, size, total) };
+  return { data, totalSales: Math.round((sum?.amount ?? 0) * 100) / 100, pagination: pagination(current, size, total) };
 }
