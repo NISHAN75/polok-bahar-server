@@ -13,6 +13,8 @@ const schema = new mongoose.Schema({
   email: text(254),
   type: text(40),
   notes: text(500),
+  photo: { type: String, default: '' },
+  photoPublicId: { type: String, default: '' },
   isActive: { type: Boolean, default: true },
   createdBy: { type: ObjectId, ref: 'User', required: true },
   updatedBy: { type: ObjectId, ref: 'User' },

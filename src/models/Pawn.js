@@ -1,0 +1,48 @@
+import mongoose from 'mongoose';
+import { PURITIES } from '../utils/goldRate.js';
+import { toPaisa } from '../utils/pricing.js';
+import { MAX_POINTS } from '../utils/weight.js';
+
+const { ObjectId } = mongoose.Schema.Types;
+export const PAWN_STATUSES = ['active', 'settled', 'returned'];
+export const MAX_PAWN_ITEMS = 20;
+
+const text = (max, required = false) => ({ type: String, trim: true, maxlength: max, required, ...(!required && { default: '' }) });
+
+// Copy of the customer at pawn time, so an old ticket never changes.
+const customer = new mongoose.Schema({
+  customerId: { type: ObjectId, ref: 'Customer', required: true },
+  name: text(120, true),
+  mobile: text(30, true),
+  address: text(300),
+  photo: { type: String, default: '' },
+  photoPublicId: { type: String, default: '' },
+}, { _id: false });
+
+const item = new mongoose.Schema({
+  name: text(120, true),
+  description: text(500),
+  purity: { type: String, enum: [...PURITIES, ''], default: '' },
+  points: { type: Number, required: true, min: 1, max: MAX_POINTS, validate: { validator: Number.isInteger, message: 'Weight must be whole points' } },
+  image: { type: String, default: '' }, // photo or hand-drawn sketch
+  imagePublicId: { type: String, default: '' },
+});
+
+const schema = new mongoose.Schema({
+  serialNo: { type: String, required: true, unique: true, immutable: true },
+  ticketNo: { type: String, required: true, unique: true, immutable: true },
+  customer: { type: customer, required: true },
+  pawnDate: { type: String, required: true, match: /^\d{4}-\d{2}-\d{2}$/ },
+  items: { type: [item], validate: { validator: (v) => v.length >= 1 && v.length <= MAX_PAWN_ITEMS, message: `A pawn needs 1 to ${MAX_PAWN_ITEMS} items` } },
+  loanAmount: { type: Number, required: true, min: 1, max: 100000000000, validate: { validator: (v) => Math.abs(v * 100 - toPaisa(v)) < 1e-6, message: 'Amount must be in whole paisa' } },
+  notes: text(500),
+  status: { type: String, enum: PAWN_STATUSES, default: 'active' },
+  createdBy: { type: ObjectId, ref: 'User', required: true, immutable: true },
+  updatedBy: { type: ObjectId, ref: 'User' },
+}, { timestamps: true });
+
+schema.index({ createdAt: -1 });
+schema.index({ status: 1, createdAt: -1 });
+schema.index({ 'customer.customerId': 1, createdAt: -1 });
+
+export const Pawn = mongoose.model('Pawn', schema);

@@ -1,5 +1,6 @@
 import { FOLDERS } from '../config/cloudinary.js';
 import { Category } from '../models/Category.js';
+import { Customer } from '../models/Customer.js';
 import { User } from '../models/User.js';
 import { setImage } from '../services/image.service.js';
 import { AppError } from '../utils/AppError.js';
@@ -7,6 +8,11 @@ import { AppError } from '../utils/AppError.js';
 export async function categoryImage(req, res) {
   const image = await setImage({ Model: Category, id: req.params.id, field: 'image', folder: FOLDERS.categories, buffer: req.file?.buffer, extra: { updatedBy: req.user._id } });
   res.json({ success: true, image });
+}
+
+export async function customerPhoto(req, res) {
+  const photo = await setImage({ Model: Customer, id: req.params.id, field: 'photo', folder: FOLDERS.customers, buffer: req.file?.buffer, extra: { updatedBy: req.user._id } });
+  res.json({ success: true, photo });
 }
 
 export async function avatar(req, res) {
