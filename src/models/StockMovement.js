@@ -18,6 +18,7 @@ const schema = new mongoose.Schema({
   performedBy: { type: ObjectId, ref: 'User', required: true },
   // Set only on movements made by a sale or its cancellation. Older and manual movements have no invoice.   <-- NEW (Change A)
   invoice: { type: ObjectId, ref: 'SalesInvoice' },                                                          // <-- NEW (Change A)
+  purchase: { type: ObjectId, ref: 'Purchase' }, // set on purchase stock IN and its reversal
   createdAt: { type: Date, default: Date.now },
 });
 

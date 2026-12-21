@@ -3,7 +3,7 @@ import { PURITIES } from '../utils/goldRate.js';
 import { MAX_POINTS } from '../utils/weight.js';
 
 const { ObjectId } = mongoose.Schema.Types;
-export const ITEM_STATUSES = ['in_stock', 'sold', 'reserved', 'damaged', 'lost'];
+export const ITEM_STATUSES = ['in_stock', 'sold', 'reserved', 'damaged', 'lost', 'cancelled']; // cancelled = its purchase was reversed
 const points = (min) => ({ type: Number, required: true, min, max: MAX_POINTS, validate: { validator: Number.isInteger, message: 'Weight must be whole points' } });
 
 // One physical piece of jewellery. Serial numbers restart at 1 for every product.

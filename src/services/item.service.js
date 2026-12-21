@@ -1,6 +1,8 @@
 import mongoose from 'mongoose';
 import { Product } from '../models/Product.js';
 import { ProductItem } from '../models/ProductItem.js';
+import { Purchase } from '../models/Purchase.js';
+import { SalesInvoice } from '../models/SalesInvoice.js';
 import { AppError } from '../utils/AppError.js';
 import { dhakaDate, PURITIES } from '../utils/goldRate.js';
 import { priceItem } from '../utils/pricing.js';
@@ -11,7 +13,7 @@ import { getCurrentRates } from './goldRate.service.js';
 import { productFilters, recordMovements } from './inventory.service.js';
 
 
-const PRODUCT_FIELDS = 'nameBn nameEn sku purity makingCharge otherCharges';
+const PRODUCT_FIELDS = 'nameBn nameEn sku purity makingCharge otherCharges images';
 const notFound = () => new AppError(404, 'Item not found');
 const guard = (promise) => promise.catch((error) => {
   if (error.code === 11000) throw new AppError(409, 'This barcode is already used');
@@ -33,6 +35,9 @@ async function shape(items, fixedProduct) {
       serial: item.serial,
       productName: { bn: product.nameBn, en: product.nameEn },
       sku: product.sku,
+      image: product.images?.[0]?.url ?? '',
+      makingCharge: product.makingCharge,
+      otherCharges: product.otherCharges,
       purity: item.purity,
       status: item.status,
       barcode: item.barcode ?? '',
@@ -54,17 +59,20 @@ async function transaction(work) {
   }
 }
 
+// Serial numbers, items and their IN history, inside the caller's transaction.
+export async function addItems(product, list, userId, session, movement = {}) {
+  const { lastSerial } = await Product.findOneAndUpdate({ _id: product._id }, { $inc: { lastSerial: list.length } }, { returnDocument: 'after', session });
+  const first = lastSerial - list.length + 1;
+  const items = await ProductItem.insertMany(list.map((item, i) => ({ ...item, purity: item.purity ?? product.purity, product: product._id, serial: first + i, createdBy: userId, updatedBy: userId })), { session });
+  await recordMovements(items.map((item) => ({ item, type: 'IN', toStatus: AVAILABLE, change: item.netPoints, ...movement })), userId, session);
+  return items;
+}
+
 export async function createItems(productId, list, userId) {
   const product = await Product.findById(productId);
   if (!product) throw new AppError(404, 'Product not found');
   // The counter, the items and their history are saved together or not at all.
-  const created = await guard(transaction(async (session) => {
-    const { lastSerial } = await Product.findOneAndUpdate({ _id: productId }, { $inc: { lastSerial: list.length } }, { returnDocument: 'after', session });
-    const first = lastSerial - list.length + 1;
-    const items = await ProductItem.insertMany(list.map((item, i) => ({ ...item, purity: item.purity ?? product.purity, product: productId, serial: first + i, createdBy: userId, updatedBy: userId })), { session });
-    await recordMovements(items.map((item) => ({ item, type: 'IN', toStatus: AVAILABLE, change: item.netPoints })), userId, session);
-    return items;
-  }));
+  const created = await guard(transaction((session) => addItems(product, list, userId, session)));
   return shape(created, product);
 }
 
@@ -123,6 +131,12 @@ export async function changeStatus(id, { status, note }, userId) {
     if (!item) throw notFound();
     const from = item.status;
     if (from === status) throw new AppError(409, 'The item already has this status');
+    if (from === 'cancelled') throw new AppError(409, 'This item belongs to a cancelled purchase');
+    // A piece on a completed invoice leaves "sold" only through cancellation. Setting it back to "sold" stays allowed as a repair.
+    if (status !== 'sold') {
+      const invoice = await SalesInvoice.findOne({ 'items.item': item._id, status: 'completed' }).select('invoiceNo').session(session);
+      if (invoice) throw new AppError(409, `This item is on invoice ${invoice.invoiceNo}. Cancel the sale instead`);
+    }
     item.set({ status, updatedBy: userId });
     await item.save({ session });
     await recordMovements([{ item, ...statusMovement(from, status, item.netPoints), fromStatus: from, toStatus: status, note }], userId, session);
@@ -138,6 +152,9 @@ export async function deleteItem(id, userId) {
       if (await ProductItem.exists({ _id: id }).session(session)) throw new AppError(409, 'Only available items can be deleted');
       throw notFound();
     }
+    // Invoices (cancelled ones too) keep pointing at their items. Throwing here rolls the delete back.
+    if (await SalesInvoice.exists({ 'items.item': item._id }).session(session)) throw new AppError(409, 'This item appears on a sales invoice and cannot be deleted');
+    if (await Purchase.exists({ 'items.item': item._id }).session(session)) throw new AppError(409, 'This item came from a purchase. Cancel the purchase instead');
     await recordMovements([{ item, type: 'OUT', fromStatus: AVAILABLE, change: -item.netPoints, note: 'Removed' }], userId, session);
   });
 }
