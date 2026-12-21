@@ -26,9 +26,9 @@ function text(value, label, max) {
 export function validateNewSale(req, res, next) {
   const body = req.body;
   if (!isObject(body)) fail('Invalid request');
-  onlyFields(body, ['itemIds', 'customer', 'isWalkIn']);
+  onlyFields(body, ['itemIds', 'customer', 'customerId', 'isWalkIn']);
 
-  const { itemIds, customer: rawCustomer, isWalkIn } = body;
+  const { itemIds, customer: rawCustomer, customerId, isWalkIn } = body;
   if (!Array.isArray(itemIds) || itemIds.length < 1 || itemIds.length > MAX_INVOICE_ITEMS) fail(`Choose 1 to ${MAX_INVOICE_ITEMS} items`);
   if (!itemIds.every(isId)) fail('Invalid item id');
   const ids = itemIds.map((id) => id.toLowerCase());
@@ -40,6 +40,15 @@ export function validateNewSale(req, res, next) {
   onlyFields(raw, ['name', 'phone', 'address']);
   const customer = { name: text(raw.name, 'Customer name', 120), phone: text(raw.phone, 'Customer phone', 30), address: text(raw.address, 'Customer address', 300) };
   if (customer.phone && !PHONE.test(customer.phone)) fail('Invalid customer phone');
+
+  // A saved customer is sent as an id only: the server copies the details itself.
+  if (customerId !== undefined) {
+    if (!isId(customerId)) fail('Invalid customer id');
+    if (rawCustomer) fail('Send either customerId or customer details, not both');
+    if (isWalkIn === true) fail('A walk-in sale cannot have customer details');
+    req.body = { itemIds: ids, customerId };
+    return next();
+  }
 
   const named = Boolean(customer.name || customer.phone);
   if (customer.address && !named) fail('A customer name or phone is required with an address');

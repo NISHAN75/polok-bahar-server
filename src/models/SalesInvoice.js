@@ -50,6 +50,7 @@ const line = new mongoose.Schema({
 });
 
 const customer = new mongoose.Schema({
+  customerId: { type: ObjectId, ref: 'Customer', immutable: true }, // only when a saved customer was chosen
   name: { type: String, trim: true, maxlength: 120, default: '', immutable: true },
   phone: { type: String, trim: true, maxlength: 30, default: '', immutable: true },
   address: { type: String, trim: true, maxlength: 300, default: '', immutable: true },
@@ -75,6 +76,7 @@ schema.index({ createdAt: -1 });
 schema.index({ status: 1, createdAt: -1 });
 schema.index({ createdBy: 1, createdAt: -1 });
 schema.index({ 'customer.phone': 1 });
+schema.index({ 'customer.customerId': 1, createdAt: -1 });
 // A safety net against selling one physical piece twice: a piece can be on only one completed invoice.
 // Cancelling an invoice frees its pieces again.
 schema.index({ 'items.item': 1 }, { unique: true, partialFilterExpression: { status: 'completed' } });

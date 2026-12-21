@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { Customer } from '../models/Customer.js';
 import { ProductItem } from '../models/ProductItem.js';
 import { SalesInvoice } from '../models/SalesInvoice.js';
 import { AppError } from '../utils/AppError.js';
@@ -69,8 +70,15 @@ export async function getSale(id) {
   return shapeInvoice(invoice);
 }
 
-// The client sends item ids and optional customer details, nothing else. Every price comes from priceSale.
-export async function createSale({ itemIds, customer }, userId) {
+// The invoice keeps its own copy, so editing the customer later never changes an issued invoice.
+async function customerSnapshot(customerId, session) {
+  const found = await Customer.findById(customerId).session(session);
+  if (!found?.isActive) throw new AppError(400, 'Choose an active customer');
+  return { customerId: found._id, name: found.name, phone: found.mobileKey, address: found.address };
+}
+
+// The client sends item ids and a saved customer id or typed details, nothing else. Every price comes from priceSale.
+export async function createSale({ itemIds, customer, customerId }, userId) {
   const id = await guard(transaction(async (session) => {
     // 1-5: read the items inside the transaction, check they are in stock, price them on the server.
     const priced = await priceSale(itemIds, { session });
@@ -82,7 +90,7 @@ export async function createSale({ itemIds, customer }, userId) {
 
     // 6-7, 10: the invoice number comes from the same transaction, so a failed sale leaves no gap.
     const { invoiceNo } = await nextInvoiceNumber(session);
-    const [invoice] = await SalesInvoice.create([{ invoiceNo, customer, items: priced.items, createdBy: userId }], { session });
+    const [invoice] = await SalesInvoice.create([{ invoiceNo, customer: customerId ? await customerSnapshot(customerId, session) : customer, items: priced.items, createdBy: userId }], { session });
 
     // 9: one OUT movement per item, linked to the invoice.
     await recordMovements(invoice.items.map((line) => movementFor(line, AVAILABLE, SOLD, invoice, `Sold - ${invoiceNo}`)), userId, session);
@@ -147,4 +155,38 @@ export async function cancelSale(id, reason, userId) {
     await recordMovements(invoice.items.map((line) => movementFor(line, SOLD, AVAILABLE, invoice, `Sale cancelled - ${invoice.invoiceNo}`)), userId, session);
   }));
   return getSale(id);
+}
+
+// Matches a mobile number however it was typed on an older invoice: spaces, dashes or +880.
+function phonePattern(mobileKey) {
+  const local = /^01/.test(mobileKey);
+  const digits = (local ? mobileKey.slice(1) : mobileKey.replace('+', '')).split('').join('[\\s()-]*');
+  const prefix = local ? '(?:(?:\\+|00)?880|0)' : '\\+?';
+  return new RegExp(`^${prefix}[\\s()-]*${digits}$`);
+}
+
+// Linked invoices, plus older unlinked ones with the same mobile. Nothing on an invoice is changed.
+export async function listCustomerSales(customerId, { page, limit }) {
+  const customer = await Customer.findById(customerId);
+  if (!customer) throw new AppError(404, 'Customer not found');
+  const filter = { $or: [
+    { 'customer.customerId': customer._id },
+    { 'customer.customerId': null, 'customer.phone': phonePattern(customer.mobileKey) },
+  ] };
+  const { current, size } = paging(page, limit, 10);
+  const [rows, total] = await Promise.all([
+    SalesInvoice.find(filter).select('invoiceNo customer.customerId items.item grandTotal status createdAt')
+      .sort({ createdAt: -1, _id: -1 }).skip((current - 1) * size).limit(size),
+    SalesInvoice.countDocuments(filter),
+  ]);
+  const data = rows.map((row) => ({
+    _id: row._id,
+    invoiceNo: row.invoiceNo,
+    createdAt: row.createdAt,
+    itemCount: row.items.length,
+    grandTotal: row.grandTotal,
+    status: row.status,
+    linked: Boolean(row.customer?.customerId),
+  }));
+  return { data, pagination: pagination(current, size, total) };
 }
