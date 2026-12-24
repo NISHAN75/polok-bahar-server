@@ -1,6 +1,7 @@
 import { MAX_PAWN_ITEMS, PAWN_STATUSES } from '../models/Pawn.js';
 import { AppError } from '../utils/AppError.js';
 import { PURITIES } from '../utils/goldRate.js';
+import { rateToBp } from '../utils/pawnInterest.js';
 import { toPoints } from '../utils/weight.js';
 
 const fail = (message) => { throw new AppError(400, message); };
@@ -25,7 +26,7 @@ const isDate = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)
 export function validatePawn(req, res, next) {
   const body = req.body;
   if (!isObject(body)) fail('Invalid request');
-  only(body, ['customerId', 'pawnDate', 'items', 'loanAmount', 'notes']);
+  only(body, ['customerId', 'pawnDate', 'items', 'loanAmount', 'interestRate', 'notes']);
   if (typeof body.customerId !== 'string' || !/^[a-f\d]{24}$/i.test(body.customerId)) fail('Select a customer');
   if (!isDate(body.pawnDate)) fail('Invalid pawnDate');
   if (!Array.isArray(body.items) || !body.items.length || body.items.length > MAX_PAWN_ITEMS) fail(`Add 1 to ${MAX_PAWN_ITEMS} items`);
@@ -44,7 +45,9 @@ export function validatePawn(req, res, next) {
   if (typeof amount !== 'number' || !Number.isFinite(amount) || amount < 1 || amount > 100000000000
     || Math.abs(amount * 100 - Math.round(amount * 100)) > 1e-6) fail('Invalid loanAmount');
 
-  req.body = { customerId: body.customerId, pawnDate: body.pawnDate, items, loanAmount: amount, notes: text(body.notes, 'notes', 500) };
+  // The shop rate is 2% a month; a different rate can be set for one pawn.
+  const interestRateBp = body.interestRate === undefined ? 200 : rateToBp(body.interestRate);
+  req.body = { customerId: body.customerId, pawnDate: body.pawnDate, items, loanAmount: amount, interestRateBp, notes: text(body.notes, 'notes', 500) };
   next();
 }
 

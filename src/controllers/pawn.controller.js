@@ -1,4 +1,6 @@
 import * as service from '../services/pawn.service.js';
+import * as payments from '../services/pawnPayment.service.js';
+import * as settlement from '../services/pawnSettlement.service.js';
 
 const send = (res, data, status = 200) => res.status(status).json({ success: true, data });
 
@@ -9,3 +11,13 @@ export const itemImage = async (req, res) => {
   const image = await service.setItemImage(req.params.id, req.params.itemId, req.file.buffer, req.user._id);
   res.json({ success: true, image });
 };
+
+export const ledger = async (req, res) => send(res, await payments.getLedger(req.params.id));
+export const getPayment = async (req, res) => send(res, await payments.getPayment(req.params.id, req.params.paymentId));
+export const addPayment = async (req, res) => send(res, await payments.addPayment(req.params.id, req.body, req.user._id), 201);
+export const editPayment = async (req, res) => send(res, await payments.editPayment(req.params.id, req.params.paymentId, req.body, req.user._id));
+
+export const settlementQuote = async (req, res) => send(res, await settlement.quoteSettlement(req.params.id, res.locals.query.date));
+export const settle = async (req, res) => send(res, await settlement.settlePawn(req.params.id, req.body, req.user._id));
+export const returns = async (req, res) => send(res, await settlement.listReturns(req.params.id));
+export const returnGold = async (req, res) => send(res, await settlement.returnGold(req.params.id, req.body, req.user._id), 201);

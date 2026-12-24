@@ -28,6 +28,17 @@ const item = new mongoose.Schema({
   imagePublicId: { type: String, default: '' },
 });
 
+// Filled when the loan is closed. A pawn can be settled only once.
+const settlement = new mongoose.Schema({
+  date: { type: String, required: true, match: /^\d{4}-\d{2}-\d{2}$/ },
+  principal: { type: Number, required: true, min: 0 }, // what was still owed on that date
+  interest: { type: Number, required: true, min: 0 },
+  amount: { type: Number, required: true, min: 0 }, // principal + interest, paid in the final payment
+  payment: { type: ObjectId, ref: 'PawnPayment', default: null }, // null when nothing was left to pay
+  settledBy: { type: ObjectId, ref: 'User', required: true },
+  settledAt: { type: Date, required: true },
+}, { _id: false });
+
 const schema = new mongoose.Schema({
   serialNo: { type: String, required: true, unique: true, immutable: true },
   ticketNo: { type: String, required: true, unique: true, immutable: true },
@@ -36,7 +47,10 @@ const schema = new mongoose.Schema({
   items: { type: [item], validate: { validator: (v) => v.length >= 1 && v.length <= MAX_PAWN_ITEMS, message: `A pawn needs 1 to ${MAX_PAWN_ITEMS} items` } },
   loanAmount: { type: Number, required: true, min: 1, max: 100000000000, validate: { validator: (v) => Math.abs(v * 100 - toPaisa(v)) < 1e-6, message: 'Amount must be in whole paisa' } },
   notes: text(500),
+  // Interest rate for this pawn: hundredths of a percent a month (200 = 2%, i.e. 2 taka per 100 taka per month).
+  interestRateBp: { type: Number, default: 200, min: 0, max: 10000, validate: { validator: Number.isInteger, message: 'Rate must be a whole number of basis points' } },
   status: { type: String, enum: PAWN_STATUSES, default: 'active' },
+  settlement: { type: settlement, default: undefined },
   createdBy: { type: ObjectId, ref: 'User', required: true, immutable: true },
   updatedBy: { type: ObjectId, ref: 'User' },
 }, { timestamps: true });

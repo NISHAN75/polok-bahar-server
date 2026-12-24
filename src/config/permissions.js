@@ -8,12 +8,12 @@ const category = (...actions) => actions.map((a) => `categories:${a}`);
 const product = (...actions) => actions.map((a) => `products:${a}`);
 // Sales use finer actions too. sales:manage stays in the list only so permissions already saved on users remain valid.
 const sales = (...actions) => actions.map((a) => `sales:${a}`);
-export const ALL_PERMISSIONS = [...manage(...MODULES), ...category('view', 'create', 'update', 'delete'), ...product('create', 'update', 'delete'), 'products:view', ...sales('view', 'create', 'cancel', 'reports')].filter((p, i, all) => all.indexOf(p) === i);
+export const ALL_PERMISSIONS = [...manage(...MODULES), ...category('view', 'create', 'update', 'delete'), ...product('create', 'update', 'delete'), 'products:view', ...sales('view', 'create', 'cancel', 'reports'), 'pawn:editPayment'].filter((p, i, all) => all.indexOf(p) === i);
 
 const rolePermissions = {
   owner: ALL_PERMISSIONS,
   admin: ALL_PERMISSIONS.filter((p) => p !== 'settings:manage'),
-  manager: [...product('create', 'update'), ...category('view', 'create', 'update'), ...manage('products', 'inventory', 'sales', 'purchases', 'customers', 'suppliers', 'pawn', 'expenses'), ...sales('create', 'cancel', 'reports'), ...view('dashboard', 'goldRate', 'accounting', 'reports', 'employees')],
+  manager: [...product('create', 'update'), ...category('view', 'create', 'update'), ...manage('products', 'inventory', 'sales', 'purchases', 'customers', 'suppliers', 'pawn', 'expenses'), 'pawn:editPayment', ...sales('create', 'cancel', 'reports'), ...view('dashboard', 'goldRate', 'accounting', 'reports', 'employees')],
   accountant: [...manage('accounting', 'expenses'), ...view('dashboard', 'reports', 'sales', 'purchases', 'customers', 'suppliers'), ...sales('reports')],
   sales: [...category('view'), ...manage('customers'), ...sales('view', 'create'), ...view('dashboard', 'products', 'inventory', 'goldRate')],
   inventory: [...product('create', 'update'), ...category('view', 'create', 'update'), ...manage('products', 'inventory'), ...view('dashboard', 'goldRate', 'purchases', 'suppliers')],
