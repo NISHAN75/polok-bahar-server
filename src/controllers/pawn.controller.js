@@ -13,6 +13,7 @@ export const itemImage = async (req, res) => {
 };
 
 export const ledger = async (req, res) => send(res, await payments.getLedger(req.params.id));
+export const statements = async (req, res) => res.json({ success: true, ...await payments.listStatements(res.locals.query) });
 export const getPayment = async (req, res) => send(res, await payments.getPayment(req.params.id, req.params.paymentId));
 export const addPayment = async (req, res) => send(res, await payments.addPayment(req.params.id, req.body, req.user._id), 201);
 export const editPayment = async (req, res) => send(res, await payments.editPayment(req.params.id, req.params.paymentId, req.body, req.user._id));

@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { Customer } from '../models/Customer.js';
 import { Pawn } from '../models/Pawn.js';
 import { PawnPayment } from '../models/PawnPayment.js';
 import { PawnPaymentEdit } from '../models/PawnPaymentEdit.js';
@@ -6,6 +7,7 @@ import { AppError } from '../utils/AppError.js';
 import { dhakaDate } from '../utils/goldRate.js';
 import { buildLedger } from '../utils/pawnInterest.js';
 import { toPaisa } from '../utils/pricing.js';
+import { listPawns } from './pawn.service.js';
 import { nextReceiptNo } from './pawnReceiptCounter.service.js';
 
 export const taka = (paisa) => paisa / 100;
@@ -63,6 +65,37 @@ export const requireActive = (pawn) => {
 // Writing to the pawn inside the transaction makes the second one wait and retry.
 export const lockPawn = (id, session) => Pawn.updateOne({ _id: id }, { $inc: { __v: 1 } }, { session });
 
+// The pawn keeps the mobile number as it was on the ticket day. Messages must go to the customer's number as it is now,
+// so that correcting a number on the customer page also works for older pawns.
+async function currentMobiles(pawns) {
+  const found = await Customer.find({ _id: mongoose.trusted({ $in: pawns.map((p) => p.customer.customerId) }) }).select('mobile');
+  const byId = new Map(found.map((c) => [String(c._id), c.mobile]));
+  return (pawn) => byId.get(String(pawn.customer.customerId)) ?? pawn.customer.mobile;
+}
+
+// Balance and payments of many active pawns at once, for the monthly WhatsApp statements. Read only.
+export async function listStatements({ search, page, limit }) {
+  const { data: pawns, pagination } = await listPawns({ search, page, limit, status: 'active' });
+  const [payments, mobileOf] = await Promise.all([
+    PawnPayment.find({ pawn: mongoose.trusted({ $in: pawns.map((p) => p._id) }) }).sort({ createdAt: 1 }),
+    currentMobiles(pawns),
+  ]);
+  const data = pawns.map((pawn) => {
+    const own = payments.filter((p) => p.pawn.equals(pawn._id));
+    const ledger = ledgerFor(pawn, own);
+    const byId = new Map(own.map((p) => [String(p._id), p]));
+    return {
+      pawn: {
+        _id: pawn._id, ticketNo: pawn.ticketNo, status: pawn.status, loanAmount: pawn.loanAmount, interestRate: pawn.interestRateBp / 100,
+        customer: { name: pawn.customer.name }, contactMobile: mobileOf(pawn),
+      },
+      summary: summaryOf(ledger, today()),
+      payments: ledger.rows.map((row) => present(byId.get(row.id), row)),
+    };
+  });
+  return { data, pagination };
+}
+
 // Everything about a pawn's money: balance now, and every payment with its interest/principal split and edit history.
 export async function getLedger(pawnId) {
   const pawn = await loadPawn(pawnId);
@@ -71,8 +104,9 @@ export async function getLedger(pawnId) {
   const ledger = ledgerFor(pawn, payments);
   const byId = new Map(payments.map((p) => [String(p._id), p]));
   const editRows = editsOf(edits);
+  const mobileOf = await currentMobiles([pawn]);
   return {
-    pawn: pawnInfo(pawn),
+    pawn: { ...pawnInfo(pawn), contactMobile: mobileOf(pawn) },
     summary: summaryOf(ledger, pawn.settlement?.date ?? today()),
     payments: ledger.rows.map((row) => present(byId.get(row.id), row, editRows.filter((e) => e.payment === row.id))),
   };

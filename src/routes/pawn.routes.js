@@ -14,6 +14,8 @@ const router = Router();
 router.use(authenticate);
 router.get('/', view, validatePawnQuery, controller.list);
 router.post('/', manage, validatePawn, controller.create);
+// Must stay above '/:id', or "statements" would be read as a pawn id.
+router.get('/statements', view, validatePawnQuery, controller.statements);
 router.get('/:id', view, ids, controller.get);
 router.put('/:id/items/:itemId/image', manage, ids, imageUpload, controller.itemImage);
 
