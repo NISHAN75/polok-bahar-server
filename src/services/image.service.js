@@ -3,6 +3,7 @@ import { Category } from '../models/Category.js';
 import { Customer } from '../models/Customer.js';
 import { Pawn } from '../models/Pawn.js';
 import { Product } from '../models/Product.js';
+import { Supplier } from '../models/Supplier.js';
 import { User } from '../models/User.js';
 import { AppError } from '../utils/AppError.js';
 import { logger } from '../utils/logger.js';
@@ -28,6 +29,7 @@ export async function releaseImage(publicId) {
     if (await Product.exists({ 'images.publicId': publicId })) return;
     if (await Category.exists({ imagePublicId: publicId }) || await User.exists({ avatarPublicId: publicId })) return;
     if (await Customer.exists({ photoPublicId: publicId })) return;
+    if (await Supplier.exists({ imagePublicId: publicId })) return;
     if (await Pawn.exists({ $or: [{ 'customer.photoPublicId': publicId }, { 'items.imagePublicId': publicId }] })) return;
     await getCloudinary().uploader.destroy(publicId, { invalidate: true });
   } catch {

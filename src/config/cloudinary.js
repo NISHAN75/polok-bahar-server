@@ -1,7 +1,7 @@
 import { v2 as cloudinary } from 'cloudinary';
 import { AppError } from '../utils/AppError.js';
 
-export const FOLDERS = { categories: 'polok-bahar/categories', users: 'polok-bahar/users', products: 'polok-bahar/products', customers: 'polok-bahar/customers', pawns: 'polok-bahar/pawns' };
+export const FOLDERS = { categories: 'polok-bahar/categories', users: 'polok-bahar/users', products: 'polok-bahar/products', customers: 'polok-bahar/customers', pawns: 'polok-bahar/pawns', suppliers: 'polok-bahar/suppliers' };
 
 export function getCloudinary() {
   const { CLOUDINARY_CLOUD_NAME: cloud_name, CLOUDINARY_API_KEY: api_key, CLOUDINARY_API_SECRET: api_secret } = process.env;

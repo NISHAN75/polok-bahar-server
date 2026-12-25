@@ -4,6 +4,7 @@ import { ProductItem } from '../models/ProductItem.js';
 import { Purchase, PurchaseCounter } from '../models/Purchase.js';
 import { Supplier } from '../models/Supplier.js';
 import { AppError } from '../utils/AppError.js';
+import { normalizeMobile } from '../utils/mobile.js';
 import { addMoney, priceItem } from '../utils/pricing.js';
 import { pagination, paging, searchPattern } from '../utils/query.js';
 import { AVAILABLE } from '../utils/stock.js';
@@ -22,6 +23,9 @@ export async function listSuppliers({ search, status, page, limit }) {
   const filter = {};
   if (status === 'active' || status === 'inactive') filter.isActive = status === 'active';
   if (search) filter.$or = ['name', 'mobile', 'company'].map((field) => ({ [field]: searchPattern(search) }));
+  // A search made of digits also matches the number however it was typed.
+  const number = search && /^[\d০-৯+ ()-]+$/.test(search) && normalizeMobile(search);
+  if (number) filter.$or.push({ mobileKey: searchPattern(number) });
   const { current, size } = paging(page, limit, 20);
   const [data, total] = await Promise.all([Supplier.find(filter).sort({ createdAt: -1 }).skip((current - 1) * size).limit(size), Supplier.countDocuments(filter)]);
   return { data, pagination: pagination(current, size, total) };
@@ -31,11 +35,24 @@ export async function getSupplier(id) {
   if (!supplier) throw new AppError(404, 'Supplier not found');
   return supplier;
 }
-export const createSupplier = (data, userId) => Supplier.create({ ...data, createdBy: userId });
+// The unique index decides, so two simultaneous requests cannot both save the same number.
+async function saveSupplierUnique(supplier) {
+  try {
+    return await supplier.save();
+  } catch (error) {
+    if (error.code !== 11000) throw error;
+    const other = await Supplier.findOne({ mobileKey: supplier.mobileKey }).select('name');
+    throw new AppError(409, `A supplier with this mobile number already exists${other ? `: ${other.name}` : ''}`);
+  }
+}
+
+const withKey = (data) => ({ ...data, ...(data.mobile !== undefined && { mobileKey: normalizeMobile(data.mobile) }) });
+
+export const createSupplier = (data, userId) => saveSupplierUnique(new Supplier({ ...withKey(data), createdBy: userId }));
 export async function updateSupplier(id, data) {
   const supplier = await getSupplier(id);
-  supplier.set(data);
-  return supplier.save();
+  supplier.set(withKey(data));
+  return saveSupplierUnique(supplier);
 }
 
 // ---- purchases
