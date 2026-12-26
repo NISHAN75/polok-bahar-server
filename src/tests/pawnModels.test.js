@@ -37,10 +37,10 @@ describe('edit history', () => {
 });
 
 describe('interest rate on a pawn', () => {
-  it('is 2% a month unless another rate is given', () => {
-    assert.equal(run(pawnBody).interestRateBp, 200);
+  it('is 4% a month unless another rate is given', () => {
+    assert.equal(run(pawnBody).interestRateBp, 400);
     assert.equal(run({ ...pawnBody, interestRate: 2.5 }).interestRateBp, 250);
-    assert.equal(new Pawn({}).interestRateBp, 200);
+    assert.equal(new Pawn({}).interestRateBp, 400);
   });
   it('rejects a bad rate', () => {
     for (const interestRate of [-1, 101, 2.555, '2']) assert.throws(() => run({ ...pawnBody, interestRate }));
