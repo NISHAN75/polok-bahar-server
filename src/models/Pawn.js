@@ -4,7 +4,7 @@ import { toPaisa } from '../utils/pricing.js';
 import { MAX_POINTS } from '../utils/weight.js';
 
 const { ObjectId } = mongoose.Schema.Types;
-export const PAWN_STATUSES = ['active', 'settled', 'returned'];
+export const PAWN_STATUSES = ['active', 'settled', 'returned', 'cancelled'];
 export const MAX_PAWN_ITEMS = 20;
 
 const text = (max, required = false) => ({ type: String, trim: true, maxlength: max, required, ...(!required && { default: '' }) });
@@ -51,6 +51,21 @@ const adjustment = new mongoose.Schema({
   createdAt: { type: Date, default: Date.now },
 });
 
+// What was corrected, by whom and why. Only ever added.
+const edit = new mongoose.Schema({
+  changes: { type: [String], required: true },
+  reason: text(300, true),
+  by: { type: ObjectId, ref: 'User', required: true },
+  at: { type: Date, default: Date.now },
+}, { _id: false });
+
+// A pawn entered by mistake is cancelled, never deleted.
+const cancellation = new mongoose.Schema({
+  date: { type: String, required: true },
+  reason: text(300, true),
+  by: { type: ObjectId, ref: 'User', required: true },
+}, { _id: false });
+
 const schema = new mongoose.Schema({
   serialNo: { type: String, required: true, unique: true, immutable: true },
   ticketNo: { type: String, required: true, unique: true, immutable: true },
@@ -64,6 +79,8 @@ const schema = new mongoose.Schema({
   // How interest is counted. No default on purpose: pawns saved before this field existed stay on the daily rule.
   interestRule: { type: String, enum: ['daily', 'anniversary'], immutable: true },
   adjustments: { type: [adjustment], default: [] },
+  edits: { type: [edit], default: [] },
+  cancellation: { type: cancellation, default: undefined },
   status: { type: String, enum: PAWN_STATUSES, default: 'active' },
   settlement: { type: settlement, default: undefined },
   createdBy: { type: ObjectId, ref: 'User', required: true, immutable: true },

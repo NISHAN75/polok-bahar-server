@@ -82,8 +82,8 @@ async function currentMobiles(pawns) {
 }
 
 // Balance and payments of many active pawns at once, for the monthly WhatsApp statements. Read only.
-export async function listStatements({ search, page, limit }) {
-  const { data: pawns, pagination } = await listPawns({ search, page, limit, status: 'active' });
+export async function listStatements({ search, page, limit, book }) {
+  const { data: pawns, pagination } = await listPawns({ search, page, limit, book, status: 'active' });
   const [payments, mobileOf] = await Promise.all([
     PawnPayment.find({ pawn: mongoose.trusted({ $in: pawns.map((p) => p._id) }) }).sort({ createdAt: 1 }),
     currentMobiles(pawns),

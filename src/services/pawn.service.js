@@ -14,7 +14,7 @@ export async function createPawn({ customerId, ...data }, userId) {
       const found = await Customer.findById(customerId).session(session);
       if (!found?.isActive) throw new AppError(404, 'Active customer not found');
       const { name, mobile, address, photo, photoPublicId } = found;
-      const numbers = await nextPawnNumbers(session);
+      const numbers = await nextPawnNumbers(session, data.book);
       const [pawn] = await Pawn.create([{
         ...data, ...numbers,
         interestRule: 'anniversary',
@@ -28,8 +28,9 @@ export async function createPawn({ customerId, ...data }, userId) {
   }
 }
 
-export async function listPawns({ search, status, page, limit }) {
-  const filter = {};
+export async function listPawns({ search, status, page, limit, book }) {
+  // $ne keeps the old pawns, which have no book field, in register 1.
+  const filter = { book: book === '2' ? 2 : mongoose.trusted({ $ne: 2 }) };
   if (status) filter.status = status;
   if (search) {
     const pattern = searchPattern(search);
@@ -44,7 +45,7 @@ export async function listPawns({ search, status, page, limit }) {
 }
 
 export async function getPawn(id) {
-  const pawn = await Pawn.findById(id);
+  const pawn = await Pawn.findById(id).populate('edits.by cancellation.by', 'name');
   if (!pawn) throw new AppError(404, 'Pawn not found');
   return pawn;
 }

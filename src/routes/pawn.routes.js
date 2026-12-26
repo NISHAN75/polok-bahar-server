@@ -2,7 +2,7 @@ import { Router } from 'express';
 import * as controller from '../controllers/pawn.controller.js';
 import { authenticate, checkPermission } from '../middleware/auth.middleware.js';
 import { imageUpload } from '../middleware/upload.middleware.js';
-import { validatePawn, validatePawnQuery } from '../validators/pawn.validator.js';
+import { validateCancel, validatePawn, validatePawnEdit, validatePawnQuery } from '../validators/pawn.validator.js';
 import { validateAdjustment } from '../validators/pawnAdjustment.validator.js';
 import { validatePayment, validatePaymentEdit } from '../validators/pawnPayment.validator.js';
 import { validateReturn, validateSettle, validateSettlementQuery } from '../validators/pawnSettlement.validator.js';
@@ -18,6 +18,9 @@ router.post('/', manage, validatePawn, controller.create);
 // Must stay above '/:id', or "statements" would be read as a pawn id.
 router.get('/statements', view, validatePawnQuery, controller.statements);
 router.get('/:id', view, ids, controller.get);
+// Correcting or cancelling a pawn entry. Same permission as correcting a payment.
+router.patch('/:id', view, editPayment, ids, validatePawnEdit, controller.edit);
+router.post('/:id/cancel', view, editPayment, ids, validateCancel, controller.cancel);
 router.put('/:id/items/:itemId/image', manage, ids, imageUpload, controller.itemImage);
 
 // Payments. Anyone who can manage pawns can receive a payment; correcting one needs pawn:editPayment.

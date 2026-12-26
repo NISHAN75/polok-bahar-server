@@ -1,5 +1,6 @@
 import * as service from '../services/pawn.service.js';
 import * as adjustments from '../services/pawnAdjustment.service.js';
+import * as edits from '../services/pawnEdit.service.js';
 import * as payments from '../services/pawnPayment.service.js';
 import * as settlement from '../services/pawnSettlement.service.js';
 
@@ -8,6 +9,8 @@ const send = (res, data, status = 200) => res.status(status).json({ success: tru
 export const list = async (req, res) => res.json({ success: true, ...await service.listPawns(res.locals.query) });
 export const get = async (req, res) => send(res, await service.getPawn(req.params.id));
 export const create = async (req, res) => send(res, await service.createPawn(req.body, req.user._id), 201);
+export const edit = async (req, res) => send(res, await edits.editPawn(req.params.id, req.body, req.user._id));
+export const cancel = async (req, res) => send(res, await edits.cancelPawn(req.params.id, req.body, req.user._id));
 export const itemImage = async (req, res) => {
   const image = await service.setItemImage(req.params.id, req.params.itemId, req.file.buffer, req.user._id);
   res.json({ success: true, image });

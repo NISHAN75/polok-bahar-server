@@ -88,6 +88,7 @@ export async function returnGold(pawnId, { date, itemIds, receivedBy, note }, us
   try {
     await session.withTransaction(async () => {
       const pawn = await loadPawn(pawnId, session);
+      if (pawn.status === 'cancelled') throw new AppError(409, 'This pawn is cancelled');
       if (pawn.status === 'active') throw new AppError(409, 'Settle the pawn before returning the gold');
       if (pawn.status === 'returned') throw new AppError(409, 'All the gold has already been returned');
       if (date < pawn.settlement.date) throw new AppError(400, 'Return date cannot be before the settlement date');
