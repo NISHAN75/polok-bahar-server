@@ -39,6 +39,18 @@ const settlement = new mongoose.Schema({
   settledAt: { type: Date, required: true },
 }, { _id: false });
 
+// A correction of the outstanding principal or the rate. Only ever added, never changed, so it is also the history.
+const adjustment = new mongoose.Schema({
+  date: { type: String, required: true, match: /^\d{4}-\d{2}-\d{2}$/ },
+  oldPrincipal: { type: Number, required: true, min: 0 },
+  newPrincipal: { type: Number, required: true, min: 0 },
+  oldRateBp: { type: Number, required: true, min: 0, max: 10000 },
+  newRateBp: { type: Number, required: true, min: 0, max: 10000 },
+  reason: text(300, true),
+  createdBy: { type: ObjectId, ref: 'User', required: true },
+  createdAt: { type: Date, default: Date.now },
+});
+
 const schema = new mongoose.Schema({
   serialNo: { type: String, required: true, unique: true, immutable: true },
   ticketNo: { type: String, required: true, unique: true, immutable: true },
@@ -51,6 +63,7 @@ const schema = new mongoose.Schema({
   interestRateBp: { type: Number, default: 200, min: 0, max: 10000, validate: { validator: Number.isInteger, message: 'Rate must be a whole number of basis points' } },
   // How interest is counted. No default on purpose: pawns saved before this field existed stay on the daily rule.
   interestRule: { type: String, enum: ['daily', 'anniversary'], immutable: true },
+  adjustments: { type: [adjustment], default: [] },
   status: { type: String, enum: PAWN_STATUSES, default: 'active' },
   settlement: { type: settlement, default: undefined },
   createdBy: { type: ObjectId, ref: 'User', required: true, immutable: true },

@@ -40,35 +40,59 @@ export function addMonths(date, months) {
   return new Date(Date.UTC(year, target, Math.min(day, lastDay))).toISOString().slice(0, 10);
 }
 
+// Corrections of the principal or rate (Pawn.adjustments), in the shape buildLedger needs.
+export const adjustmentsOf = (pawn) => (pawn.adjustments ?? []).map((a) => ({
+  date: a.date,
+  at: new Date(a.createdAt).getTime(),
+  principalChange: Math.round(a.newPrincipal * 100) - Math.round(a.oldPrincipal * 100),
+  rateBp: a.newRateBp,
+}));
+
 // The full story of a pawn's loan, built from its payments. Nothing here is stored: the same payments always give the same
 // answer, so editing a payment simply re-runs this and every later split is corrected.
 // payments: [{ id, date, amount }]  (amount in paisa). Throws AppError(400) when a payment is not valid.
-export function buildLedger({ principal, rateBp, pawnDate, payments = [], asOf, rule = 'daily' }) {
+export function buildLedger({ principal, rateBp, pawnDate, payments = [], adjustments = [], asOf, rule = 'daily' }) {
   let principalLeft = principal;
   let interestDue = 0;
-  let last = pawnDate;
+  let rate = rateBp;
+  let last = pawnDate; // interest is counted up to here
+  let lastPaid = pawnDate;
+  let monthNo = 0; // months already passed, also those with nothing left to charge
   const periods = []; // anniversary rule only: one entry per month charged, never two for the same month
 
   // Interest that becomes due between the last payment and `date`.
   const charge = (date) => {
-    if (rule !== 'anniversary') return interestPaisa(principalLeft, rateBp, daysBetween(last, date));
+    if (rule !== 'anniversary') return interestPaisa(principalLeft, rate, daysBetween(last, date));
     let total = 0;
     // Month n starts the day after anniversary n-1, and is charged on the principal owed at that time.
-    while (principalLeft > 0 && addMonths(pawnDate, periods.length) < date) {
-      const no = periods.length + 1;
-      const interest = interestPaisa(principalLeft, rateBp, DAYS_PER_MONTH); // exactly one month
-      periods.push({ no, from: addMonths(pawnDate, no - 1), to: addMonths(pawnDate, no), principal: principalLeft, interest });
+    while (addMonths(pawnDate, monthNo) < date) {
+      monthNo += 1;
+      if (principalLeft <= 0) continue;
+      const interest = interestPaisa(principalLeft, rate, DAYS_PER_MONTH); // exactly one month
+      periods.push({ no: monthNo, from: addMonths(pawnDate, monthNo - 1), to: addMonths(pawnDate, monthNo), principal: principalLeft, interest });
       total += interest;
     }
     return total;
   };
-  const ordered = payments.map((p, order) => ({ ...p, order }))
-    .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.order - b.order));
+  // Payments and corrections in the order they happened. On the same day: the order they were entered.
+  const events = [...payments.map((p) => ({ ...p })), ...adjustments.map((a) => ({ ...a, isAdjustment: true }))]
+    .map((e, order) => ({ ...e, order }))
+    .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : (a.at ?? Infinity) - (b.at ?? Infinity) || a.order - b.order));
 
-  const rows = ordered.map((p) => {
+  const rows = [];
+  for (const p of events) {
+    if (p.isAdjustment) {
+      // Interest up to this day stays on the old values; only what comes later uses the new ones.
+      interestDue += charge(p.date);
+      last = p.date;
+      principalLeft += p.principalChange;
+      rate = p.rateBp;
+      if (principalLeft < 0) throw new AppError(400, 'This conflicts with a later principal correction');
+      continue;
+    }
     if (!Number.isSafeInteger(p.amount) || p.amount <= 0) throw new AppError(400, 'Invalid payment amount');
     if (p.date < pawnDate) throw new AppError(400, 'Payment date cannot be before the pawn date');
-    const days = daysBetween(last, p.date);
+    const days = daysBetween(lastPaid, p.date);
     const before = periods.length;
     const accrued = charge(p.date);
     const months = periods.length - before;
@@ -79,8 +103,9 @@ export function buildLedger({ principal, rateBp, pawnDate, payments = [], asOf, 
     interestDue = due - interestPaid;
     principalLeft -= principalPaid;
     last = p.date;
-    return { id: p.id, date: p.date, amount: p.amount, days, months, interestAccrued: accrued, interestDueBefore: due, interestPaid, principalPaid, interestDueAfter: interestDue, principalAfter: principalLeft };
-  });
+    lastPaid = p.date;
+    rows.push({ id: p.id, date: p.date, amount: p.amount, days, months, interestAccrued: accrued, interestDueBefore: due, interestPaid, principalPaid, interestDueAfter: interestDue, principalAfter: principalLeft });
+  }
 
   const accruedSince = asOf ? charge(asOf) : 0;
   const unpaidInterest = interestDue + accruedSince;

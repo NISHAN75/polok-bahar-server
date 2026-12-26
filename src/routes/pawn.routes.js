@@ -3,6 +3,7 @@ import * as controller from '../controllers/pawn.controller.js';
 import { authenticate, checkPermission } from '../middleware/auth.middleware.js';
 import { imageUpload } from '../middleware/upload.middleware.js';
 import { validatePawn, validatePawnQuery } from '../validators/pawn.validator.js';
+import { validateAdjustment } from '../validators/pawnAdjustment.validator.js';
 import { validatePayment, validatePaymentEdit } from '../validators/pawnPayment.validator.js';
 import { validateReturn, validateSettle, validateSettlementQuery } from '../validators/pawnSettlement.validator.js';
 import { validateProductIds as ids } from '../validators/product.validator.js';
@@ -24,6 +25,8 @@ router.get('/:id/ledger', view, ids, controller.ledger);
 router.post('/:id/payments', manage, ids, validatePayment, controller.addPayment);
 router.get('/:id/payments/:paymentId', view, ids, controller.getPayment);
 router.patch('/:id/payments/:paymentId', view, editPayment, ids, validatePaymentEdit, controller.editPayment);
+// Correcting the outstanding principal or the rate. Same permission as correcting a payment.
+router.post('/:id/adjustments', view, editPayment, ids, validateAdjustment, controller.addAdjustment);
 
 // Closing the loan, then handing the gold back. Both need pawn:manage.
 router.get('/:id/settlement', view, ids, validateSettlementQuery, controller.settlementQuote);

@@ -3,10 +3,10 @@ import { buildLedger } from './pawnInterest.js';
 
 // What the customer must pay on `date` to close the loan: the unpaid interest plus the remaining principal. Paisa.
 // A settlement cannot be dated before the pawn or before the last payment (interest is counted from the last payment).
-export function settlementDue({ principal, rateBp, pawnDate, payments, date, rule }) {
-  const last = payments.reduce((latest, p) => (p.date > latest ? p.date : latest), pawnDate);
+export function settlementDue({ principal, rateBp, pawnDate, payments, adjustments = [], date, rule }) {
+  const last = [...payments, ...adjustments].reduce((latest, p) => (p.date > latest ? p.date : latest), pawnDate);
   if (date < last) throw new AppError(400, 'Settlement date cannot be before the pawn date or the last payment');
-  const { summary } = buildLedger({ principal, rateBp, pawnDate, payments, asOf: date, rule });
+  const { summary } = buildLedger({ principal, rateBp, pawnDate, payments, adjustments, asOf: date, rule });
   return { principal: summary.principalOutstanding, interest: summary.unpaidInterest, total: summary.totalOutstanding };
 }
 

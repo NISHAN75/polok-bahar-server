@@ -5,7 +5,7 @@ import { PawnPayment } from '../models/PawnPayment.js';
 import { PawnPaymentEdit } from '../models/PawnPaymentEdit.js';
 import { AppError } from '../utils/AppError.js';
 import { dhakaDate } from '../utils/goldRate.js';
-import { buildLedger } from '../utils/pawnInterest.js';
+import { adjustmentsOf, buildLedger } from '../utils/pawnInterest.js';
 import { toPaisa } from '../utils/pricing.js';
 import { listPawns } from './pawn.service.js';
 import { nextReceiptNo } from './pawnReceiptCounter.service.js';
@@ -24,7 +24,8 @@ export function ledgerFor(pawn, payments, asOf = pawn.settlement?.date ?? today(
     pawnDate: pawn.pawnDate,
     asOf,
     rule: pawn.interestRule,
-    payments: payments.map((p) => ({ id: String(p._id), date: p.date, amount: toPaisa(p.amount) })),
+    adjustments: adjustmentsOf(pawn),
+    payments: payments.map((p) => ({ id: String(p._id), date: p.date, amount: toPaisa(p.amount), at: p.createdAt?.getTime() })),
   });
 }
 
@@ -37,9 +38,15 @@ const summaryOf = (ledger, asOf) => ({
   interestPaid: taka(ledger.summary.interestPaid),
   principalPaid: taka(ledger.summary.principalPaid),
 });
+// The rate in force now: the latest correction, else the rate written on the ticket.
+export const currentRateBp = (pawn) => pawn.adjustments?.at(-1)?.newRateBp ?? pawn.interestRateBp;
+const adjustmentRows = (pawn) => (pawn.adjustments ?? []).map((a) => ({
+  _id: a._id, date: a.date, oldPrincipal: a.oldPrincipal, newPrincipal: a.newPrincipal, oldRate: a.oldRateBp / 100, newRate: a.newRateBp / 100,
+  reason: a.reason, createdBy: a.createdBy?.name ?? '',
+})).reverse();
 const pawnInfo = (pawn) => ({
   _id: pawn._id, ticketNo: pawn.ticketNo, serialNo: pawn.serialNo, pawnDate: pawn.pawnDate, status: pawn.status,
-  loanAmount: pawn.loanAmount, interestRate: pawn.interestRateBp / 100, interestRule: pawn.interestRule ?? 'daily', customer: pawn.customer, settlement: pawn.settlement ?? null,
+  loanAmount: pawn.loanAmount, interestRate: currentRateBp(pawn) / 100, interestRule: pawn.interestRule ?? 'daily', customer: pawn.customer, settlement: pawn.settlement ?? null,
 });
 const editsOf = (rows) => rows.map((e) => ({
   _id: e._id, payment: String(e.payment), field: e.field, oldValue: e.oldValue, newValue: e.newValue, reason: e.reason,
@@ -87,7 +94,7 @@ export async function listStatements({ search, page, limit }) {
     const byId = new Map(own.map((p) => [String(p._id), p]));
     return {
       pawn: {
-        _id: pawn._id, ticketNo: pawn.ticketNo, status: pawn.status, loanAmount: pawn.loanAmount, interestRate: pawn.interestRateBp / 100,
+        _id: pawn._id, ticketNo: pawn.ticketNo, status: pawn.status, loanAmount: pawn.loanAmount, interestRate: currentRateBp(pawn) / 100,
         customer: { name: pawn.customer.name }, contactMobile: mobileOf(pawn),
       },
       summary: summaryOf(ledger, today()),
@@ -106,9 +113,11 @@ export async function getLedger(pawnId) {
   const byId = new Map(payments.map((p) => [String(p._id), p]));
   const editRows = editsOf(edits);
   const mobileOf = await currentMobiles([pawn]);
+  await pawn.populate('adjustments.createdBy', 'name');
   return {
     pawn: { ...pawnInfo(pawn), contactMobile: mobileOf(pawn) },
     summary: summaryOf(ledger, pawn.settlement?.date ?? today()),
+    adjustments: adjustmentRows(pawn),
     periods: ledger.periods.map((p) => ({ ...p, principal: taka(p.principal), interest: taka(p.interest) })),
     payments: ledger.rows.map((row) => present(byId.get(row.id), row, editRows.filter((e) => e.payment === row.id))),
   };
@@ -163,7 +172,7 @@ export async function editPayment(pawnId, paymentId, { amount, date, reason }, u
       if (next.date > today()) throw new AppError(400, 'Payment date cannot be in the future');
 
       const all = await PawnPayment.find({ pawn: pawnId }).sort({ createdAt: 1 }).session(session);
-      ledgerFor(pawn, all.map((p) => (p._id.equals(payment._id) ? { _id: p._id, ...next } : p))); // throws if it breaks the loan
+      ledgerFor(pawn, all.map((p) => (p._id.equals(payment._id) ? { _id: p._id, createdAt: p.createdAt, ...next } : p))); // throws if it breaks the loan
 
       await PawnPaymentEdit.create(changes.map((c) => ({ ...c, payment: payment._id, pawn: pawnId, reason, editedBy: userId })), { session, ordered: true });
       payment.set({ ...next, updatedBy: userId });

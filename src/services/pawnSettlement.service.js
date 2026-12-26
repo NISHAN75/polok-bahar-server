@@ -4,6 +4,7 @@ import { PawnPayment } from '../models/PawnPayment.js';
 import { PawnReturn } from '../models/PawnReturn.js';
 import { AppError } from '../utils/AppError.js';
 import { planReturn, settlementDue } from '../utils/pawnClose.js';
+import { adjustmentsOf } from '../utils/pawnInterest.js';
 import { toPaisa } from '../utils/pricing.js';
 import { ledgerFor, loadPawn, lockPawn, taka, today } from './pawnPayment.service.js';
 import { nextReceiptNo } from './pawnReceiptCounter.service.js';
@@ -13,7 +14,8 @@ const dueFor = (pawn, payments, date) => settlementDue({
   rateBp: pawn.interestRateBp,
   pawnDate: pawn.pawnDate,
   rule: pawn.interestRule,
-  payments: payments.map((p) => ({ id: String(p._id), date: p.date, amount: toPaisa(p.amount) })),
+  adjustments: adjustmentsOf(pawn),
+  payments: payments.map((p) => ({ id: String(p._id), date: p.date, amount: toPaisa(p.amount), at: p.createdAt?.getTime() })),
   date,
 });
 
