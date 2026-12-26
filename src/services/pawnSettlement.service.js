@@ -12,6 +12,7 @@ const dueFor = (pawn, payments, date) => settlementDue({
   principal: toPaisa(pawn.loanAmount),
   rateBp: pawn.interestRateBp,
   pawnDate: pawn.pawnDate,
+  rule: pawn.interestRule,
   payments: payments.map((p) => ({ id: String(p._id), date: p.date, amount: toPaisa(p.amount) })),
   date,
 });

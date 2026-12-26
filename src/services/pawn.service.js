@@ -17,6 +17,7 @@ export async function createPawn({ customerId, ...data }, userId) {
       const numbers = await nextPawnNumbers(session);
       const [pawn] = await Pawn.create([{
         ...data, ...numbers,
+        interestRule: 'anniversary',
         customer: { customerId: found._id, name, mobile, address, photo, photoPublicId },
         createdBy: userId,
       }], { session });

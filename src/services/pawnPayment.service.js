@@ -23,11 +23,12 @@ export function ledgerFor(pawn, payments, asOf = pawn.settlement?.date ?? today(
     rateBp: pawn.interestRateBp,
     pawnDate: pawn.pawnDate,
     asOf,
+    rule: pawn.interestRule,
     payments: payments.map((p) => ({ id: String(p._id), date: p.date, amount: toPaisa(p.amount) })),
   });
 }
 
-const splitOf = (row) => ({ days: row.days, ...Object.fromEntries(SPLIT.map((key) => [key, taka(row[key])])) });
+const splitOf = (row) => ({ days: row.days, months: row.months, ...Object.fromEntries(SPLIT.map((key) => [key, taka(row[key])])) });
 const summaryOf = (ledger, asOf) => ({
   asOf,
   principalOutstanding: taka(ledger.summary.principalOutstanding),
@@ -38,7 +39,7 @@ const summaryOf = (ledger, asOf) => ({
 });
 const pawnInfo = (pawn) => ({
   _id: pawn._id, ticketNo: pawn.ticketNo, serialNo: pawn.serialNo, pawnDate: pawn.pawnDate, status: pawn.status,
-  loanAmount: pawn.loanAmount, interestRate: pawn.interestRateBp / 100, customer: pawn.customer, settlement: pawn.settlement ?? null,
+  loanAmount: pawn.loanAmount, interestRate: pawn.interestRateBp / 100, interestRule: pawn.interestRule ?? 'daily', customer: pawn.customer, settlement: pawn.settlement ?? null,
 });
 const editsOf = (rows) => rows.map((e) => ({
   _id: e._id, payment: String(e.payment), field: e.field, oldValue: e.oldValue, newValue: e.newValue, reason: e.reason,
@@ -108,6 +109,7 @@ export async function getLedger(pawnId) {
   return {
     pawn: { ...pawnInfo(pawn), contactMobile: mobileOf(pawn) },
     summary: summaryOf(ledger, pawn.settlement?.date ?? today()),
+    periods: ledger.periods.map((p) => ({ ...p, principal: taka(p.principal), interest: taka(p.interest) })),
     payments: ledger.rows.map((row) => present(byId.get(row.id), row, editRows.filter((e) => e.payment === row.id))),
   };
 }

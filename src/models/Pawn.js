@@ -49,6 +49,8 @@ const schema = new mongoose.Schema({
   notes: text(500),
   // Interest rate for this pawn: hundredths of a percent a month (200 = 2%, i.e. 2 taka per 100 taka per month).
   interestRateBp: { type: Number, default: 200, min: 0, max: 10000, validate: { validator: Number.isInteger, message: 'Rate must be a whole number of basis points' } },
+  // How interest is counted. No default on purpose: pawns saved before this field existed stay on the daily rule.
+  interestRule: { type: String, enum: ['daily', 'anniversary'], immutable: true },
   status: { type: String, enum: PAWN_STATUSES, default: 'active' },
   settlement: { type: settlement, default: undefined },
   createdBy: { type: ObjectId, ref: 'User', required: true, immutable: true },
