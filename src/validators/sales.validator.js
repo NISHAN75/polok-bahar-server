@@ -40,6 +40,8 @@ export function validateNewSale(req, res, next) {
   const raw = rawCustomer ?? {};
   onlyFields(raw, ['name', 'phone', 'address']);
   const customer = { name: text(raw.name, 'Customer name', 120), phone: text(raw.phone, 'Customer phone', 30), address: text(raw.address, 'Customer address', 300) };
+  // Bangla digits are stored as 0-9.
+  customer.phone = customer.phone.replace(/[০-৯]/g, (d) => '০১২৩৪৫৬৭৮৯'.indexOf(d));
   if (customer.phone && !PHONE.test(customer.phone)) fail('Invalid customer phone');
 
   // A saved customer is sent as an id only: the server copies the details itself.

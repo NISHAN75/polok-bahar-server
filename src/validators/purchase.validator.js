@@ -27,7 +27,7 @@ export const validateSupplier = (partial) => (req, res, next) => {
     if (partial && req.body[field] === undefined) continue;
     data[field] = text(req.body[field], field, max, ['name', 'mobile', 'address'].includes(field));
   }
-  if (data.mobile && !/^\+?[0-9][0-9 ()-]{5,29}$/.test(data.mobile)) fail('Invalid mobile');
+  if (data.mobile && !/^\+?[0-9০-৯][0-9০-৯ ()-]{5,29}$/.test(data.mobile)) fail('Invalid mobile');
   if (data.email && !/^\S+@\S+\.\S+$/.test(data.email)) fail('Invalid email');
   if (req.body.isActive !== undefined) data.isActive = typeof req.body.isActive === 'boolean' ? req.body.isActive : fail('Invalid isActive');
   if (!Object.keys(data).length) fail('Nothing to update');

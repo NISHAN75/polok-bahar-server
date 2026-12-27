@@ -11,6 +11,8 @@ import { AppError } from './utils/AppError.js';
 
 export function createApp({ nodeEnv, clientOrigins }) {
   const app = express();
+  // Behind the host's proxy, so rate limits count each visitor's own IP.
+  if (nodeEnv === 'production') app.set('trust proxy', 1);
   app.use(helmet());
   // Logs the path without the query string, which may carry private values.
   morgan.token('path', (req) => req.originalUrl.split('?')[0]);
