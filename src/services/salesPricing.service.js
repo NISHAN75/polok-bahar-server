@@ -8,7 +8,7 @@ import { AVAILABLE } from '../utils/stock.js';
 import { part } from '../utils/weight.js';
 import { getApplicableRate } from './goldRate.service.js';
 
-const PRODUCT_FIELDS = 'nameBn nameEn sku makingCharge otherCharges';
+const PRODUCT_FIELDS = 'metal nameBn nameEn sku makingCharge otherCharges';
 
 // The weight a sale is priced on. The stock list prices the net gold weight (netPoints), and the
 // invoice must show the same price, so this is the one place that decides it.
@@ -24,6 +24,7 @@ export function buildLine({ item, product, rate }) {
     productName: { bn: product.nameBn, en: product.nameEn },
     sku: product.sku,
     serial: item.serial,
+    metal: item.metal,
     purity: item.purity,
     grossPoints: item.grossPoints,
     stonePoints: item.stonePoints,
@@ -61,12 +62,17 @@ export async function priceSale(itemIds, { session, date = dhakaDate() } = {}) {
     if (item.status !== AVAILABLE) throw new AppError(409, `${item.product.sku} #${item.serial} is not available for sale`);
   }
 
-  // One rate per purity, all taken for the same business date, so every line of an invoice is priced consistently.
-  const purities = [...new Set(items.map((item) => item.purity))];
-  const rates = new Map((await Promise.all(purities.map(async (purity) => [purity, await getApplicableRate(purity, date)]))));
-  const missing = purities.filter((purity) => !rates.get(purity));
-  if (missing.length) throw new AppError(409, `No gold rate is set for ${missing.join(', ')}. Add it before selling`);
+  // One rate per metal and purity, all for the same business date, so every line is priced consistently.
+  const key = (item) => `${item.metal} ${item.purity}`;
+  const kinds = [...new Map(items.map((item) => [key(item), item])).values()];
+  const rates = new Map(await Promise.all(kinds.map(async (item) => [key(item), await getApplicableRate(item.purity, date, item.metal)])));
+  const missing = kinds.filter((item) => !rates.get(key(item)));
+  if (missing.length) {
+    const { metal } = missing[0];
+    const purities = missing.filter((item) => item.metal === metal).map((item) => item.purity);
+    throw new AppError(409, `No ${metal} rate is set for ${purities.join(', ')}. Add it before selling`);
+  }
 
-  const lines = items.map((item) => buildLine({ item, product: item.product, rate: rates.get(item.purity) }));
+  const lines = items.map((item) => buildLine({ item, product: item.product, rate: rates.get(key(item)) }));
   return { pricedOn: date, items: lines, ...buildTotals(lines) };
 }

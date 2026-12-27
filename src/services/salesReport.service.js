@@ -13,10 +13,14 @@ const ZONE = 'Asia/Dhaka';
 const match = (status, { from, to }) => ({ $match: { status, createdAt: { $gte: from, $lte: to } } });
 const paisa = (field) => ({ $toLong: { $round: [{ $multiply: [field, 100] }, 0] } });
 const taka = (value) => (value ?? 0) / 100;
+// Line weight of one metal only. Lines without a metal are gold.
+const lineWeight = (silver) => ({ $sum: { $sum: { $map: { input: '$items', in: { $cond: [{ $eq: [{ $eq: ['$$this.metal', 'silver'] }, silver] }, '$$this.weight.points', 0] } } } } });
+const METAL = { $ifNull: ['$items.metal', 'gold'] };
 const INVOICE_TOTALS = {
   invoices: { $sum: 1 },
   items: { $sum: { $size: '$items' } },
-  points: { $sum: { $sum: '$items.weight.points' } },
+  points: lineWeight(false),
+  silverPoints: lineWeight(true),
   amount: { $sum: paisa('$grandTotal') },
 };
 const LINE_TOTALS = {
@@ -48,6 +52,7 @@ export async function overview(query) {
     invoices,
     items: sum?.items ?? 0,
     weight: part(sum?.points ?? 0),
+    silverWeight: part(sum?.silverPoints ?? 0),
     average: invoices ? taka(Math.round(sum.amount / invoices)) : 0,
     cancelled,
   };
@@ -60,7 +65,7 @@ async function byPeriod(format, query) {
     { $sort: { _id: -1 } },
   ], query, { chart: [{ $sort: { _id: 1 } }, { $project: { amount: 1 } }] });
   return {
-    data: result.rows.map((r) => ({ period: r._id, invoices: r.invoices, items: r.items, weight: part(r.points), amount: taka(r.amount) })),
+    data: result.rows.map((r) => ({ period: r._id, invoices: r.invoices, items: r.items, weight: part(r.points), silverWeight: part(r.silverPoints), amount: taka(r.amount) })),
     chart: result.chart.map((r) => ({ period: r._id, amount: taka(r.amount) })),
     pagination: result.pagination,
     truncated: result.truncated,
@@ -84,13 +89,13 @@ export async function products(query) {
     match('completed', query),
     { $sort: { createdAt: 1 } },
     { $unwind: '$items' },
-    { $group: { _id: { product: '$items.product', purity: '$items.purity' }, name: { $last: '$items.productName' }, sku: { $last: '$items.sku' }, ...LINE_TOTALS } },
+    { $group: { _id: { product: '$items.product', purity: '$items.purity' }, name: { $last: '$items.productName' }, sku: { $last: '$items.sku' }, metal: { $last: METAL }, ...LINE_TOTALS } },
     { $sort: { amount: -1, _id: 1 } },
     ...withCategory('_id.product'),
     ...categoryName,
   ], query);
   return {
-    data: result.rows.map((r) => ({ name: r.name, sku: r.sku, category: r.category ?? null, purity: r._id.purity, pieces: r.pieces, weight: part(r.points), amount: taka(r.amount) })),
+    data: result.rows.map((r) => ({ name: r.name, sku: r.sku, category: r.category ?? null, metal: r.metal, purity: r._id.purity, pieces: r.pieces, weight: part(r.points), amount: taka(r.amount) })),
     pagination: result.pagination,
     truncated: result.truncated,
   };
@@ -100,15 +105,15 @@ export async function categories(query) {
   const result = await paged([
     match('completed', query),
     { $unwind: '$items' },
-    { $group: { _id: '$items.product', ...LINE_TOTALS } },
-    ...withCategory('_id'),
-    { $group: { _id: '$categoryId', pieces: { $sum: '$pieces' }, points: { $sum: '$points' }, amount: { $sum: '$amount' } } },
+    { $group: { _id: { product: '$items.product', metal: METAL }, ...LINE_TOTALS } },
+    ...withCategory('_id.product'),
+    { $group: { _id: { category: '$categoryId', metal: '$_id.metal' }, pieces: { $sum: '$pieces' }, points: { $sum: '$points' }, amount: { $sum: '$amount' } } },
     { $sort: { amount: -1, _id: 1 } },
-    { $set: { categoryId: '$_id' } },
+    { $set: { categoryId: '$_id.category' } },
     ...categoryName,
   ], query);
   return {
-    data: result.rows.map((r) => ({ category: r.category ?? null, pieces: r.pieces, weight: part(r.points), amount: taka(r.amount) })),
+    data: result.rows.map((r) => ({ category: r.category ?? null, metal: r._id.metal, pieces: r.pieces, weight: part(r.points), amount: taka(r.amount) })),
     pagination: result.pagination,
     truncated: result.truncated,
   };
@@ -118,11 +123,11 @@ export async function purities(query) {
   const result = await paged([
     match('completed', query),
     { $unwind: '$items' },
-    { $group: { _id: '$items.purity', ...LINE_TOTALS } },
-    { $sort: { _id: -1 } },
+    { $group: { _id: { metal: METAL, purity: '$items.purity' }, ...LINE_TOTALS } },
+    { $sort: { '_id.metal': 1, '_id.purity': -1 } },
   ], query);
   return {
-    data: result.rows.map((r) => ({ purity: r._id, pieces: r.pieces, weight: part(r.points), goldValue: taka(r.goldValue), amount: taka(r.amount) })),
+    data: result.rows.map((r) => ({ metal: r._id.metal, purity: r._id.purity, pieces: r.pieces, weight: part(r.points), goldValue: taka(r.goldValue), amount: taka(r.amount) })),
     pagination: result.pagination,
     truncated: result.truncated,
   };

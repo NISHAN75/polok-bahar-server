@@ -8,7 +8,7 @@ export function groupStock(items) {
   const groups = new Map();
   for (const item of items) {
     const key = `${item.product?._id}-${item.purity}`;
-    const group = groups.get(key) ?? { product: item.product?.nameEn ?? '-', sku: item.product?.sku ?? '-', purity: item.purity, pieces: 0, points: 0 };
+    const group = groups.get(key) ?? { product: item.product?.nameEn ?? '-', sku: item.product?.sku ?? '-', metal: item.metal === 'silver' ? 'Silver' : 'Gold', purity: item.purity, pieces: 0, points: 0 };
     group.pieces += 1;
     group.points += item.netPoints;
     groups.set(key, group);

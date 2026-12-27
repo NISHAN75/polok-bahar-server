@@ -32,7 +32,7 @@ const guard = (promise) => promise.catch((error) => {
 
 // One stock movement for an invoice line. The weight is the one on the invoice, which is the item's net weight.
 const movementFor = (line, from, to, invoice, note) => ({
-  item: { _id: line.item, product: line.product, serial: line.serial, purity: line.purity, netPoints: line.weight.points },
+  item: { _id: line.item, product: line.product, serial: line.serial, metal: line.metal, purity: line.purity, netPoints: line.weight.points },
   ...statusMovement(from, to, line.weight.points),
   fromStatus: from,
   toStatus: to,
@@ -42,7 +42,7 @@ const movementFor = (line, from, to, invoice, note) => ({
 
 // POS: only pieces that are in stock, priced by the same function as the Inventory list.
 // The price is never taken from the client. status is fixed here, so the query cannot ask for anything else.
-export const posItems = ({ search, category, purity, page, limit }) => listAllItems({ search, category, purity, page, limit, status: AVAILABLE });
+export const posItems = ({ search, category, metal, purity, page, limit }) => listAllItems({ search, category, metal, purity, page, limit, status: AVAILABLE });
 
 const shapeInvoice = (invoice) => {
   const data = invoice.toObject();

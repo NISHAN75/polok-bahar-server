@@ -48,8 +48,9 @@ export async function overview(can, period) {
     return { today, month, selected };
   });
   add(can('inventory:view'), 'inventory', async () => {
-    const { available, stockIn, stockOut, stockLevels } = await summary(periodRange(period));
-    return { available, stockIn, stockOut, stockLevels };
+    const [gold, silver] = await Promise.all(['gold', 'silver'].map((metal) => summary(periodRange(period), metal)));
+    const pick = ({ available, stockIn, stockOut }) => ({ available, stockIn, stockOut });
+    return { ...pick(gold), silver: pick(silver) };
   });
   add(can('products:view'), 'activeProducts', () => Product.countDocuments({ isActive: true }));
   add(can('categories:view'), 'categories', () => Category.countDocuments());
@@ -73,23 +74,25 @@ export async function salesTrend(trend, today = dhakaDate()) {
 
 export async function categorySales(period) {
   const { data } = await reports.categories({ ...periodRange(period), all: true });
-  return data.map(({ category, pieces, amount }) => ({ category, pieces, amount }));
+  return data.map(({ category, metal, pieces, amount }) => ({ category, metal, pieces, amount }));
 }
 
 export async function inventorySummary() {
   const statuses = ['damaged', 'lost', 'reserved'];
-  const [{ purities }, counts, flagged, added] = await Promise.all([
+  const [{ purities }, { purities: silverPurities }, counts, flagged, added] = await Promise.all([
     summary(),
+    summary(undefined, 'silver'),
     ProductItem.aggregate([{ $match: { status: { $in: statuses } } }, { $group: { _id: '$status', pieces: { $sum: 1 } } }]),
     ProductItem.find({ status: mongoose.trusted({ $in: statuses }) }).sort({ updatedAt: -1 }).limit(8).populate('product', 'nameBn nameEn sku'),
     ProductItem.find({ status: AVAILABLE }).sort({ createdAt: -1, _id: -1 }).limit(5).populate('product', 'nameBn nameEn sku'),
   ]);
   const item = (row, at) => ({
     _id: row._id, name: { bn: row.product?.nameBn ?? '-', en: row.product?.nameEn ?? '-' },
-    sku: row.product?.sku ?? '-', serial: row.serial, purity: row.purity, status: row.status, weight: part(row.netPoints), at,
+    sku: row.product?.sku ?? '-', serial: row.serial, metal: row.metal, purity: row.purity, status: row.status, weight: part(row.netPoints), at,
   });
   return {
     purities,
+    silverPurities,
     counts: Object.fromEntries(statuses.map((s) => [s, counts.find((c) => c._id === s)?.pieces ?? 0])),
     flagged: flagged.map((row) => item(row, row.updatedAt)),
     added: added.map((row) => item(row, row.createdAt)),
@@ -110,8 +113,8 @@ export async function recentActivities(can) {
   return [
     ...completed.map((s) => ({ id: s.id, type: 'sale', at: s.createdAt, ref: s.invoiceNo, amount: s.grandTotal, link: `/sales/${s.id}` })),
     ...cancelled.map((s) => ({ id: `c${s.id}`, type: 'cancel', at: s.cancelledAt, ref: s.invoiceNo, amount: s.grandTotal, link: `/sales/${s.id}` })),
-    ...moves.map((m) => ({ id: m.id, type: m.type === 'IN' ? 'stockIn' : 'stockOut', at: m.createdAt, name: { bn: m.product?.nameBn ?? '-', en: m.product?.nameEn ?? '-' }, ref: `#${m.serial} · ${m.purity}`, link: '/inventory' })),
-    ...rates.map((r) => ({ id: r.id, type: 'rate', at: r.createdAt, ref: r.purity, amount: r.ratePerBhori, link: '/gold-rate' })),
+    ...moves.map((m) => ({ id: m.id, type: m.type === 'IN' ? 'stockIn' : 'stockOut', at: m.createdAt, name: { bn: m.product?.nameBn ?? '-', en: m.product?.nameEn ?? '-' }, ref: `#${m.serial} · ${m.purity}`, metal: m.metal, link: '/inventory' })),
+    ...rates.map((r) => ({ id: r.id, type: 'rate', at: r.createdAt, ref: r.purity, metal: r.metal, amount: r.ratePerBhori, link: '/gold-rate' })),
     ...employees.map((e) => ({ id: e.id, type: 'employee', at: e.createdAt, ref: `${e.name} (${e.employeeId})`, link: `/employees/${e.id}` })),
   ].sort((a, b) => b.at - a.at).slice(0, LIMIT);
 }

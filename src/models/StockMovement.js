@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { metalField } from '../utils/metal.js';
 
 const { ObjectId } = mongoose.Schema.Types;
 export const MOVEMENT_TYPES = ['IN', 'OUT', 'ADJUST', 'CHANGE'];
@@ -8,6 +9,7 @@ const schema = new mongoose.Schema({
   product: { type: ObjectId, ref: 'Product', required: true },
   item: { type: ObjectId, ref: 'ProductItem', required: true },
   serial: { type: Number, required: true },
+  metal: metalField(),
   purity: { type: String, required: true },
   type: { type: String, required: true, enum: MOVEMENT_TYPES },
   fromStatus: { type: String, default: null }, // null = newly added

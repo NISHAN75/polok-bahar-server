@@ -15,10 +15,12 @@ const columns = (list) => list.split(' ').map((entry) => {
 });
 const total = (key, value, kind = 'money') => ({ key, value, kind });
 
+const weightOf = (lines, silver) => grams(lines.filter((l) => (l.metal === 'silver') === silver).reduce((t, l) => t + l.points, 0));
+
 async function purchases({ from, to }) {
   const list = await Purchase.find({ status: 'confirmed', date: between(from, to) }).sort({ date: 1 });
-  const rows = list.map((p) => ({ date: p.date, no: p.invoiceNo, supplier: p.supplierInfo?.name ?? '', pieces: p.items.length, grams: grams(p.items.reduce((t, i) => t + i.points, 0)), amount: p.grandTotal }));
-  return { columns: columns('date:date no supplier pieces:number grams:number amount:money'), rows, totals: [total('count', rows.length, 'number'), total('amount', sumMoney(rows, 'amount'))] };
+  const rows = list.map((p) => ({ date: p.date, no: p.invoiceNo, supplier: p.supplierInfo?.name ?? '', pieces: p.items.length, grams: weightOf(p.items, false), silverGrams: weightOf(p.items, true), amount: p.grandTotal }));
+  return { columns: columns('date:date no supplier pieces:number grams:number silverGrams:number amount:money'), rows, totals: [total('count', rows.length, 'number'), total('amount', sumMoney(rows, 'amount'))] };
 }
 
 async function expenses({ from, to }) {
@@ -72,9 +74,10 @@ async function stock() {
   const items = await ProductItem.find({ status: 'in_stock' }).populate('product', 'nameEn sku');
   const groups = groupStock(items);
   return {
-    columns: columns('product sku purity pieces:number grams:number'),
+    columns: columns('product sku metal purity pieces:number grams:number'),
     rows: groups.map(({ points, ...row }) => row),
-    totals: [total('pieces', items.length, 'number'), total('grams', grams(groups.reduce((t, g) => t + g.points, 0)), 'number')],
+    totals: [total('pieces', items.length, 'number'), total('grams', grams(groups.filter((g) => g.metal === 'Gold').reduce((t, g) => t + g.points, 0)), 'number'),
+      total('silverGrams', grams(groups.filter((g) => g.metal === 'Silver').reduce((t, g) => t + g.points, 0)), 'number')],
   };
 }
 

@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
 import { PURITIES } from '../utils/goldRate.js';
+import { metalField } from '../utils/metal.js';
 import { addMoney, toPaisa } from '../utils/pricing.js';
 import { MAX_POINTS, part } from '../utils/weight.js';
 
@@ -38,6 +39,7 @@ const line = new mongoose.Schema({
   productName: { bn: text(120), en: text(120) },
   sku: text(60),
   serial: { type: Number, required: true, immutable: true, min: 1 },
+  metal: metalField({ immutable: true }),
   purity: { type: String, required: true, immutable: true, enum: PURITIES },
   grossPoints: points(1),
   stonePoints: points(0), // shown for information only; it is not subtracted by the sales layer

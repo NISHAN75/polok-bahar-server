@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { metalField } from '../utils/metal.js';
 import { InvoiceCounter } from './InvoiceCounter.js';
 
 const { ObjectId } = mongoose.Schema.Types;
@@ -9,7 +10,7 @@ export const PurchaseCounter = mongoose.model('PurchaseCounter', InvoiceCounter.
 const line = new mongoose.Schema({
   product: { type: ObjectId, ref: 'Product', required: true },
   productName: { bn: String, en: String }, sku: String, category: { bn: String, en: String },
-  description: String, purity: String,
+  description: String, purity: String, metal: metalField(),
   points: { type: Number, required: true }, // gold weight that goes to stock
   grossPoints: Number, stonePoints: Number, // information only; stone is never subtracted
   ratePerGram: Number, goldValue: Number, makingCharge: Number, total: Number,

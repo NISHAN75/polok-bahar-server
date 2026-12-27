@@ -1,5 +1,6 @@
 import { AppError } from '../utils/AppError.js';
 import { PURITIES } from '../utils/goldRate.js';
+import { METALS } from '../utils/metal.js';
 
 const fail = (message) => { throw new AppError(400, message); };
 const texts = { nameBn: 120, nameEn: 120, sku: 40, descriptionBn: 1000, descriptionEn: 1000 };
@@ -30,6 +31,10 @@ export const validateProduct = (partial) => (req, res, next) => {
     data[field] = value;
   }
   if (body.category !== undefined) data.category = isId(body.category) ? body.category : fail('Invalid category');
+  if (body.metal !== undefined) {
+    if (partial) fail('The metal of a product cannot be changed');
+    data.metal = METALS.includes(body.metal) ? body.metal : fail('Invalid metal');
+  }
   if (body.purity !== undefined) data.purity = PURITIES.includes(body.purity) ? body.purity : fail('Invalid purity');
   if (body.isActive !== undefined) data.isActive = typeof body.isActive === 'boolean' ? body.isActive : fail('isActive must be true or false');
   if (!partial) for (const field of required) if (data[field] === undefined) fail(`${field} is required`);

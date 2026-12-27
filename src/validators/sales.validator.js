@@ -1,6 +1,7 @@
 import { INVOICE_STATUSES, MAX_INVOICE_ITEMS } from '../models/SalesInvoice.js';
 import { AppError } from '../utils/AppError.js';
 import { PURITIES } from '../utils/goldRate.js';
+import { METALS } from '../utils/metal.js';
 
 const fail = (message) => { throw new AppError(400, message); };
 const isId = (value) => typeof value === 'string' && /^[a-f\d]{24}$/i.test(value);
@@ -100,10 +101,10 @@ function readDay(value, label, time) {
 }
 
 export function validatePosQuery(req, res, next) {
-  const clean = readQuery(req.query, ['search', 'category', 'purity', 'page', 'limit']);
+  const clean = readQuery(req.query, ['search', 'category', 'metal', 'purity', 'page', 'limit']);
   if (clean.category !== undefined && !isId(clean.category)) fail('Invalid category');
   if (clean.purity !== undefined && !PURITIES.includes(clean.purity)) fail('Invalid purity');
-  res.locals.query = { search: readSearch(clean), category: clean.category, purity: clean.purity, ...readPaging(clean) };
+  res.locals.query = { search: readSearch(clean), category: clean.category, metal: METALS.includes(clean.metal) ? clean.metal : undefined, purity: clean.purity, ...readPaging(clean) };
   next();
 }
 

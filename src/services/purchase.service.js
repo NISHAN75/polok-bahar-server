@@ -4,6 +4,7 @@ import { ProductItem } from '../models/ProductItem.js';
 import { Purchase, PurchaseCounter } from '../models/Purchase.js';
 import { Supplier } from '../models/Supplier.js';
 import { AppError } from '../utils/AppError.js';
+import { puritiesOf } from '../utils/metal.js';
 import { normalizeMobile } from '../utils/mobile.js';
 import { addMoney, priceItem } from '../utils/pricing.js';
 import { pagination, paging, searchPattern } from '../utils/query.js';
@@ -64,8 +65,9 @@ async function build({ supplierId, items, ...rest }) {
   const lines = items.map(({ productId, ...line }) => {
     const product = products.find((p) => String(p._id) === productId);
     if (!product) throw new AppError(404, 'Product not found');
+    if (!puritiesOf(product.metal).includes(line.purity)) throw new AppError(400, 'This purity does not exist for this metal');
     const { goldValue, total } = priceItem({ points: line.points, ratePerGram: line.ratePerGram, makingCharge: line.makingCharge, otherCharges: 0 });
-    return { ...line, product: product._id, sku: product.sku, productName: { bn: product.nameBn, en: product.nameEn }, category: { bn: product.category?.nameBn, en: product.category?.nameEn }, goldValue, total };
+    return { ...line, metal: product.metal, product: product._id, sku: product.sku, productName: { bn: product.nameBn, en: product.nameEn }, category: { bn: product.category?.nameBn, en: product.category?.nameEn }, goldValue, total };
   });
   const { name, mobile, address, company } = supplier;
   return { ...rest, supplier: supplier._id, supplierInfo: { name, mobile, address, company }, items: lines, grandTotal: addMoney(lines.map((l) => l.total)) };
@@ -100,11 +102,12 @@ export async function listPurchases({ search, supplier, status, from, to, page, 
     Purchase.countDocuments(filter),
     // The summary counts confirmed purchases only, within the same filters.
     Purchase.aggregate([{ $match: { ...filter, ...(filter.date && { date: { ...filter.date } }), status: status && status !== 'confirmed' ? 'none' : 'confirmed' } },
-      { $group: { _id: null, count: { $sum: 1 }, amount: { $sum: '$grandTotal' }, points: { $sum: { $sum: '$items.points' } } } }]),
+      { $group: { _id: null, count: { $sum: 1 }, amount: { $sum: '$grandTotal' }, points: { $sum: { $sum: '$items.points' } },
+        silver: { $sum: { $sum: { $map: { input: '$items', in: { $cond: [{ $eq: ['$$this.metal', 'silver'] }, '$$this.points', 0] } } } } } } }]),
   ]);
   return {
     data: data.map((d) => ({ _id: d._id, invoiceNo: d.invoiceNo ?? null, date: d.date, supplier: d.supplierInfo.name, itemCount: d.items.length, grandTotal: d.grandTotal, status: d.status })),
-    summary: { count: sum?.count ?? 0, amount: Math.round((sum?.amount ?? 0) * 100) / 100, weight: part(sum?.points ?? 0) },
+    summary: { count: sum?.count ?? 0, amount: Math.round((sum?.amount ?? 0) * 100) / 100, weight: part((sum?.points ?? 0) - (sum?.silver ?? 0)), silverWeight: part(sum?.silver ?? 0) },
     pagination: pagination(current, size, total),
   };
 }

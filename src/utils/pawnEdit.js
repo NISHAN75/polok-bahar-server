@@ -29,7 +29,9 @@ export function planEdit(pawn, data, moneyLocked) {
     const item = old.get(String(next._id));
     if (!item) throw new AppError(400, 'Item not found');
     old.delete(String(next._id));
-    lock(next.points !== item.points || next.purity !== item.purity);
+    const metal = item.metal ?? 'gold';
+    lock(next.points !== item.points || next.purity !== item.purity || (next.metal ?? 'gold') !== metal);
+    note(`${item.name}: metal`, metal, next.metal ?? 'gold');
     note(`${item.name}: name`, item.name, next.name);
     note(`${item.name}: description`, item.description, next.description);
     note(`${item.name}: purity`, item.purity, next.purity);

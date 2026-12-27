@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
 import { PURITIES } from '../utils/goldRate.js';
+import { metalField } from '../utils/metal.js';
 import { toPaisa } from '../utils/pricing.js';
 import { MAX_POINTS } from '../utils/weight.js';
 
@@ -22,6 +23,7 @@ const customer = new mongoose.Schema({
 const item = new mongoose.Schema({
   name: text(120, true),
   description: text(500),
+  metal: metalField(),
   purity: { type: String, enum: [...PURITIES, ''], default: '' },
   points: { type: Number, required: true, min: 1, max: MAX_POINTS, validate: { validator: Number.isInteger, message: 'Weight must be whole points' } },
   image: { type: String, default: '' }, // photo or hand-drawn sketch

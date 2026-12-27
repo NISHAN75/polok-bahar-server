@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
 import { PURITIES } from '../utils/goldRate.js';
+import { checkPurity, metalField } from '../utils/metal.js';
 import { MAX_POINTS } from '../utils/weight.js';
 
 const { ObjectId } = mongoose.Schema.Types;
@@ -10,6 +11,7 @@ const points = (min) => ({ type: Number, required: true, min, max: MAX_POINTS, v
 const schema = new mongoose.Schema({
   product: { type: ObjectId, ref: 'Product', required: true, immutable: true },
   serial: { type: Number, required: true, min: 1, immutable: true },
+  metal: metalField({ immutable: true }),
   purity: { type: String, required: true, enum: PURITIES },
   grossPoints: points(1),
   stonePoints: points(0),
@@ -23,6 +25,8 @@ const schema = new mongoose.Schema({
 schema.index({ product: 1, serial: 1 }, { unique: true });
 schema.index({ product: 1, status: 1 });
 schema.index({ barcode: 1 }, { unique: true, partialFilterExpression: { barcode: { $type: 'string' } } });
+
+schema.pre('validate', checkPurity);
 
 // Net gold weight is always calculated here, never accepted from the client.
 schema.pre('validate', function setNet() {

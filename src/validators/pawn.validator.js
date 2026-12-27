@@ -1,6 +1,6 @@
 import { MAX_PAWN_ITEMS, PAWN_STATUSES } from '../models/Pawn.js';
 import { AppError } from '../utils/AppError.js';
-import { PURITIES } from '../utils/goldRate.js';
+import { METALS, puritiesOf } from '../utils/metal.js';
 import { rateToBp } from '../utils/pawnInterest.js';
 import { toPoints } from '../utils/weight.js';
 
@@ -35,13 +35,15 @@ export function validatePawn(req, res, next) {
 
   const items = body.items.map((item) => {
     if (!isObject(item)) fail('Invalid item');
-    only(item, ['_id', 'name', 'description', 'purity', 'weight']);
+    only(item, ['_id', 'name', 'description', 'metal', 'purity', 'weight']);
     if (item._id !== undefined && !/^[a-f\d]{24}$/i.test(item._id)) fail('Invalid item');
     const purity = item.purity ?? '';
-    if (purity && !PURITIES.includes(purity)) fail('Invalid purity');
+    const metal = item.metal ?? 'gold';
+    if (!METALS.includes(metal)) fail('Invalid metal');
+    if (purity && !puritiesOf(metal).includes(purity)) fail('Invalid purity');
     const points = isObject(item.weight) ? toPoints(item.weight) : null;
     if (!points) fail('Invalid weight');
-    return { ...(item._id && { _id: item._id }), name: text(item.name, 'name', 120, true), description: text(item.description, 'description', 500), purity, points };
+    return { ...(item._id && { _id: item._id }), name: text(item.name, 'name', 120, true), description: text(item.description, 'description', 500), metal, purity, points };
   });
 
   const amount = body.loanAmount;

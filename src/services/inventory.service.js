@@ -4,6 +4,7 @@ import { Product } from '../models/Product.js';
 import { ProductItem } from '../models/ProductItem.js';
 import { MOVEMENT_TYPES, StockMovement } from '../models/StockMovement.js';
 import { PURITIES } from '../utils/goldRate.js';
+import { byMetal, matchMetal, METALS, puritiesOf } from '../utils/metal.js';
 import { pagination, paging, searchPattern } from '../utils/query.js';
 import { AVAILABLE } from '../utils/stock.js';
 import { part } from '../utils/weight.js';
@@ -13,6 +14,7 @@ export const recordMovements = (entries, userId, session) => StockMovement.inser
   product: item.product,
   item: item._id,
   serial: item.serial,
+  metal: item.metal,
   purity: item.purity,
   points: item.netPoints,
   performedBy: userId,
@@ -38,10 +40,10 @@ const weigh = (row) => ({ pieces: row?.pieces ?? 0, ...part(Math.abs(row?.points
 const sum = { pieces: { $sum: 1 }, points: { $sum: '$netPoints' } };
 
 // With a date range, stock IN/OUT count only those days. Available stock is always as of now.
-export async function summary(range) {
+export async function summary(range, metal = 'gold') {
   const [[stock], moves] = await Promise.all([
     ProductItem.aggregate([
-      { $match: { status: AVAILABLE } },
+      { $match: { status: AVAILABLE, metal: matchMetal(metal) } },
       { $lookup: { from: Product.collection.name, localField: 'product', foreignField: '_id', as: 'design' } },
       { $unwind: '$design' },
       { $facet: {
@@ -50,11 +52,11 @@ export async function summary(range) {
         category: [{ $group: { _id: '$design.category', ...sum } }],
       } },
     ]),
-    StockMovement.aggregate([...(range ? [{ $match: { createdAt: { $gte: range.from, $lte: range.to } } }] : []), { $group: { _id: '$type', pieces: { $sum: 1 }, points: { $sum: '$change' } } }]),
+    StockMovement.aggregate([{ $match: { metal: matchMetal(metal), ...(range && { createdAt: { $gte: range.from, $lte: range.to } }) } }, { $group: { _id: '$type', pieces: { $sum: 1 }, points: { $sum: '$change' } } }]),
   ]);
   const move = (type) => moves.find((row) => row._id === type);
   // Every category that has an active product, also when none of its pieces are left (for low stock alerts).
-  const tracked = await Category.find({ _id: mongoose.trusted({ $in: await Product.find({ isActive: true }).distinct('category') }) });
+  const tracked = await Category.find({ _id: mongoose.trusted({ $in: await Product.find({ isActive: true, metal: byMetal(metal) }).distinct('category') }) });
   const stockLevels = tracked.map((c) => ({ _id: c._id, nameBn: c.nameBn, nameEn: c.nameEn, pieces: stock.category.find((row) => c._id.equals(row._id))?.pieces ?? 0 }));
   const names = await Category.find({ _id: mongoose.trusted({ $in: stock.category.map((row) => row._id) }) });
   const adjust = move('ADJUST');
@@ -64,7 +66,7 @@ export async function summary(range) {
     stockIn: weigh(move('IN')),
     stockOut: weigh(move('OUT')),
     adjustment: { sign: (adjust?.points ?? 0) < 0 ? '-' : '+', ...weigh(adjust) },
-    purities: PURITIES.map((purity) => ({ purity, ...weigh(stock.purity.find((row) => row._id === purity)) })),
+    purities: puritiesOf(metal).map((purity) => ({ purity, ...weigh(stock.purity.find((row) => row._id === purity)) })),
     categories: stock.category.map((row) => {
       const category = names.find((c) => c._id.equals(row._id));
       return { _id: row._id, nameBn: category?.nameBn ?? '-', nameEn: category?.nameEn ?? '-', ...weigh(row) };
@@ -81,6 +83,7 @@ const day = (value, time) => {
 
 export async function movements(query) {
   const filter = await productFilters(query);
+  if (METALS.includes(query.metal)) filter.metal = byMetal(query.metal);
   if (MOVEMENT_TYPES.includes(query.type)) filter.type = query.type;
   if (PURITIES.includes(query.purity)) filter.purity = query.purity;
   const from = day(query.from, '00:00:00.000');
@@ -97,6 +100,7 @@ export async function movements(query) {
     productName: { bn: row.product?.nameBn ?? '-', en: row.product?.nameEn ?? '-' },
     sku: row.product?.sku ?? '-',
     serial: row.serial,
+    metal: row.metal,
     purity: row.purity,
     type: row.type,
     fromStatus: row.fromStatus,

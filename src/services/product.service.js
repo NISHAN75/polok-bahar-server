@@ -7,6 +7,7 @@ import { Purchase } from '../models/Purchase.js';
 import { StockMovement } from '../models/StockMovement.js';
 import { AppError } from '../utils/AppError.js';
 import { PURITIES } from '../utils/goldRate.js';
+import { byMetal, METALS } from '../utils/metal.js';
 import { part } from '../utils/weight.js';
 import { releaseImage, uploadImage } from './image.service.js';
 
@@ -25,8 +26,9 @@ async function find(id) {
 }
 export const get = async (id) => (await find(id)).toObject();
 
-export async function list({ search, status, category, purity, page, limit }) {
+export async function list({ search, status, category, metal, purity, page, limit }) {
   const filter = {};
+  if (METALS.includes(metal)) filter.metal = byMetal(metal);
   if (status === 'active' || status === 'inactive') filter.isActive = status === 'active';
   if (PURITIES.includes(purity)) filter.purity = purity;
   if (typeof category === 'string' && mongoose.isValidObjectId(category)) filter.category = category;

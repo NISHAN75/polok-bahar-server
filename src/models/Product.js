@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
 import { PURITIES } from '../utils/goldRate.js';
+import { checkPurity, metalField } from '../utils/metal.js';
 
 const { ObjectId } = mongoose.Schema.Types;
 const text = (max, required = false) => ({ type: String, trim: true, maxlength: max, required, ...(!required && { default: '' }) });
@@ -13,6 +14,7 @@ const schema = new mongoose.Schema({
   category: { type: ObjectId, ref: 'Category', required: true, index: true },
   descriptionBn: text(1000),
   descriptionEn: text(1000),
+  metal: metalField({ immutable: true }),
   purity: { type: String, required: true, enum: PURITIES },
   makingCharge: amount(0, 100000000),
   otherCharges: amount(0, 100000000),
@@ -24,6 +26,7 @@ const schema = new mongoose.Schema({
   updatedBy: { type: ObjectId, ref: 'User', required: true },
 }, { timestamps: true });
 
+schema.pre('validate', checkPurity);
 schema.index({ 'images.publicId': 1 });
 schema.index({ createdAt: -1 });
 

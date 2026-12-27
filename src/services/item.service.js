@@ -5,6 +5,7 @@ import { Purchase } from '../models/Purchase.js';
 import { SalesInvoice } from '../models/SalesInvoice.js';
 import { AppError } from '../utils/AppError.js';
 import { dhakaDate, PURITIES } from '../utils/goldRate.js';
+import { byMetal, METALS, puritiesOf } from '../utils/metal.js';
 import { priceItem } from '../utils/pricing.js';
 import { pagination, paging } from '../utils/query.js';
 import { AVAILABLE, statusMovement } from '../utils/stock.js';
@@ -13,7 +14,7 @@ import { getCurrentRates } from './goldRate.service.js';
 import { productFilters, recordMovements } from './inventory.service.js';
 
 
-const PRODUCT_FIELDS = 'nameBn nameEn sku purity makingCharge otherCharges images';
+const PRODUCT_FIELDS = 'nameBn nameEn sku metal purity makingCharge otherCharges images';
 const notFound = () => new AppError(404, 'Item not found');
 const guard = (promise) => promise.catch((error) => {
   if (error.code === 11000) throw new AppError(409, 'This barcode is already used');
@@ -24,10 +25,10 @@ const guard = (promise) => promise.catch((error) => {
 // One table row: serial, product name, SKU, net weight (vori/ana/roti/point) and selling price.
 // Prices are never stored: they follow today's rate for the item's own purity.
 async function shape(items, fixedProduct) {
-  const rates = new Map((await getCurrentRates()).map((r) => [r.purity, r.rate]));
+  const rates = new Map((await Promise.all(METALS.map(async (metal) => (await getCurrentRates(undefined, metal)).map((r) => [`${metal}:${r.purity}`, r.rate])))).flat());
   return items.map((item) => {
     const product = fixedProduct ?? item.product;
-    const rate = rates.get(item.purity);
+    const rate = rates.get(`${item.metal}:${item.purity}`);
     const price = rate ? priceItem({ points: item.netPoints, ratePerGram: rate.ratePerGram, makingCharge: product.makingCharge, otherCharges: product.otherCharges }) : null;
     return {
       _id: item._id,
@@ -38,6 +39,7 @@ async function shape(items, fixedProduct) {
       image: product.images?.[0]?.url ?? '',
       makingCharge: product.makingCharge,
       otherCharges: product.otherCharges,
+      metal: item.metal,
       purity: item.purity,
       status: item.status,
       barcode: item.barcode ?? '',
@@ -61,9 +63,10 @@ async function transaction(work) {
 
 // Serial numbers, items and their IN history, inside the caller's transaction.
 export async function addItems(product, list, userId, session, movement = {}) {
+  if (list.some((item) => item.purity && !puritiesOf(product.metal).includes(item.purity))) throw new AppError(400, 'This purity does not exist for this metal');
   const { lastSerial } = await Product.findOneAndUpdate({ _id: product._id }, { $inc: { lastSerial: list.length } }, { returnDocument: 'after', session });
   const first = lastSerial - list.length + 1;
-  const items = await ProductItem.insertMany(list.map((item, i) => ({ ...item, purity: item.purity ?? product.purity, product: product._id, serial: first + i, createdBy: userId, updatedBy: userId })), { session });
+  const items = await ProductItem.insertMany(list.map((item, i) => ({ ...item, metal: product.metal, purity: item.purity ?? product.purity, product: product._id, serial: first + i, createdBy: userId, updatedBy: userId })), { session });
   await recordMovements(items.map((item) => ({ item, type: 'IN', toStatus: AVAILABLE, change: item.netPoints, ...movement })), userId, session);
   return items;
 }
@@ -90,9 +93,10 @@ export async function listItems(productId, { status, page, limit }) {
 }
 
 // Items of every product: the main table.
-export async function listAllItems({ search, status, category, purity, page, limit }) {
+export async function listAllItems({ search, status, category, metal, purity, page, limit }) {
   const filter = await productFilters({ search, category }, ['barcode']);
   if (status && status !== 'all') filter.status = String(status);
+  if (METALS.includes(metal)) filter.metal = byMetal(metal);
   if (PURITIES.includes(purity)) filter.purity = purity;
   const { current, size } = paging(page, limit, 20);
   const [items, total] = await Promise.all([
