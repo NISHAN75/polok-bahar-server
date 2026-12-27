@@ -37,7 +37,8 @@ export async function productFilters({ category, search }, extraSearchFields = [
 const weigh = (row) => ({ pieces: row?.pieces ?? 0, ...part(Math.abs(row?.points ?? 0)) });
 const sum = { pieces: { $sum: 1 }, points: { $sum: '$netPoints' } };
 
-export async function summary() {
+// With a date range, stock IN/OUT count only those days. Available stock is always as of now.
+export async function summary(range) {
   const [[stock], moves] = await Promise.all([
     ProductItem.aggregate([
       { $match: { status: AVAILABLE } },
@@ -49,12 +50,16 @@ export async function summary() {
         category: [{ $group: { _id: '$design.category', ...sum } }],
       } },
     ]),
-    StockMovement.aggregate([{ $group: { _id: '$type', pieces: { $sum: 1 }, points: { $sum: '$change' } } }]),
+    StockMovement.aggregate([...(range ? [{ $match: { createdAt: { $gte: range.from, $lte: range.to } } }] : []), { $group: { _id: '$type', pieces: { $sum: 1 }, points: { $sum: '$change' } } }]),
   ]);
   const move = (type) => moves.find((row) => row._id === type);
+  // Every category that has an active product, also when none of its pieces are left (for low stock alerts).
+  const tracked = await Category.find({ _id: mongoose.trusted({ $in: await Product.find({ isActive: true }).distinct('category') }) });
+  const stockLevels = tracked.map((c) => ({ _id: c._id, nameBn: c.nameBn, nameEn: c.nameEn, pieces: stock.category.find((row) => c._id.equals(row._id))?.pieces ?? 0 }));
   const names = await Category.find({ _id: mongoose.trusted({ $in: stock.category.map((row) => row._id) }) });
   const adjust = move('ADJUST');
   return {
+    stockLevels,
     available: weigh(stock.total[0]),
     stockIn: weigh(move('IN')),
     stockOut: weigh(move('OUT')),
