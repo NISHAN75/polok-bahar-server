@@ -93,8 +93,8 @@ export async function createEntry(data, userId) {
   return AccountEntry.create({ ...data, createdBy: userId });
 }
 
-export async function cancelEntry(id, reason, userId) {
-  const entry = await AccountEntry.findOneAndUpdate({ _id: id, cancelled: false }, { cancelled: true, cancelReason: reason, cancelledBy: userId }, { returnDocument: 'after' });
+export async function cancelEntry(id, reason, userId, type) {
+  const entry = await AccountEntry.findOneAndUpdate({ _id: id, cancelled: false, ...(type && { type }) }, { cancelled: true, cancelReason: reason, cancelledBy: userId }, { returnDocument: 'after' });
   if (!entry) throw new AppError(404, 'Entry not found or already cancelled');
   return entry;
 }
