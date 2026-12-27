@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import accountingRoutes from './accounting.routes.js';
 import authRoutes from './auth.routes.js';
 import categoryRoutes from './category.routes.js';
 import customerRoutes from './customer.routes.js';
@@ -13,6 +14,7 @@ import salesRoutes from './sales.routes.js';
 import supplierRoutes from './supplier.routes.js';
 import userRoutes from './user.routes.js';
 const router = Router();
+router.use('/accounting', accountingRoutes);
 router.use('/gold-rates', goldRateRoutes);
 router.use('/pawns', pawnRoutes);
 router.use('/products', productRoutes);

@@ -69,6 +69,8 @@ const cancellation = new mongoose.Schema({
 const schema = new mongoose.Schema({
   serialNo: { type: String, required: true, unique: true, immutable: true },
   ticketNo: { type: String, required: true, unique: true, immutable: true },
+  // Which pawn register the entry belongs to. Pawns saved before this field existed are in register 1.
+  book: { type: Number, enum: [1, 2], default: 1, immutable: true },
   customer: { type: customer, required: true },
   pawnDate: { type: String, required: true, match: /^\d{4}-\d{2}-\d{2}$/ },
   items: { type: [item], validate: { validator: (v) => v.length >= 1 && v.length <= MAX_PAWN_ITEMS, message: `A pawn needs 1 to ${MAX_PAWN_ITEMS} items` } },
