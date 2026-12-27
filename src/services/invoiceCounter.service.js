@@ -1,9 +1,12 @@
 import { InvoiceCounter } from '../models/InvoiceCounter.js';
+import { Setting, SETTINGS_ID } from '../models/Setting.js';
 import { dhakaDate } from '../utils/goldRate.js';
 
 // The invoice year is the business year in Bangladesh, not the server's (UTC) year.
 export const invoiceYear = (date = new Date()) => Number(dhakaDate(date).slice(0, 4));
-export const formatInvoiceNumber = (year, seq) => `PB-${year}-${String(seq).padStart(6, '0')}`;
+// The counter never restarts when the style changes, so a number can never repeat.
+export const formatInvoiceNumber = (year, seq, { prefix = 'PB', yearStyle = 'long', digits = 6 } = {}) =>
+  `${prefix}-${yearStyle === 'short' ? String(year).slice(-2) : year}-${String(seq).padStart(digits, '0')}`;
 
 // The next invoice number. It must run inside the same transaction that saves the invoice:
 // then a failed sale rolls the number back (no gaps), and two concurrent sales can never get the same number.
@@ -14,5 +17,6 @@ export async function nextInvoiceNumber(session, date = new Date()) {
   if (!session?.inTransaction()) throw new Error('nextInvoiceNumber must run inside a transaction');
   const year = invoiceYear(date);
   const counter = await InvoiceCounter.findOneAndUpdate({ _id: year }, { $inc: { seq: 1 } }, { upsert: true, returnDocument: 'after', session });
-  return { invoiceNo: formatInvoiceNumber(year, counter.seq), year, seq: counter.seq };
+  const settings = await Setting.findById(SETTINGS_ID).select('invoice').session(session);
+  return { invoiceNo: formatInvoiceNumber(year, counter.seq, settings?.invoice), year, seq: counter.seq };
 }

@@ -1,9 +1,12 @@
 import { FOLDERS } from '../config/cloudinary.js';
 import { Category } from '../models/Category.js';
 import { Customer } from '../models/Customer.js';
+import { Employee } from '../models/Employee.js';
+import { Setting } from '../models/Setting.js';
 import { Supplier } from '../models/Supplier.js';
 import { User } from '../models/User.js';
 import { setImage } from '../services/image.service.js';
+import { historyEntry } from '../services/settings.service.js';
 import { AppError } from '../utils/AppError.js';
 
 export async function categoryImage(req, res) {
@@ -14,6 +17,16 @@ export async function categoryImage(req, res) {
 export async function customerPhoto(req, res) {
   const photo = await setImage({ Model: Customer, id: req.params.id, field: 'photo', folder: FOLDERS.customers, buffer: req.file?.buffer, extra: { updatedBy: req.user._id } });
   res.json({ success: true, photo });
+}
+
+export async function employeePhoto(req, res) {
+  const photo = await setImage({ Model: Employee, id: req.params.id, field: 'photo', folder: FOLDERS.employees, buffer: req.file?.buffer, extra: { updatedBy: req.user._id } });
+  res.json({ success: true, photo });
+}
+
+export async function shopLogo(req, res) {
+  const logo = await setImage({ Model: Setting, id: req.params.id, field: 'logo', folder: FOLDERS.shop, buffer: req.file?.buffer, extra: { $push: historyEntry('general', ['logo'], req.user._id) } });
+  res.json({ success: true, logo });
 }
 
 export async function supplierImage(req, res) {

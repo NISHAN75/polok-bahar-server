@@ -59,7 +59,7 @@ const customer = new mongoose.Schema({
 const cancelled = function isCancelled() { return this.status === 'cancelled'; };
 
 const schema = new mongoose.Schema({
-  invoiceNo: { type: String, required: true, immutable: true, unique: true, match: /^PB-\d{4}-\d{6,}$/ },
+  invoiceNo: { type: String, required: true, immutable: true, unique: true, match: /^[A-Z0-9]{1,6}-(\d{2}|\d{4})-\d{4,}$/ },
   customer: { type: customer, default: () => ({}) },
   isWalkIn: { type: Boolean, immutable: true }, // derived: no customer name and no phone
   items: { type: [line], immutable: true, validate: { validator: (v) => v.length >= 1 && v.length <= MAX_INVOICE_ITEMS, message: `An invoice needs 1 to ${MAX_INVOICE_ITEMS} items` } },
