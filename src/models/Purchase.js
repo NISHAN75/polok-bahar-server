@@ -13,7 +13,7 @@ const line = new mongoose.Schema({
   description: String, purity: String, metal: metalField(),
   points: { type: Number, required: true }, // gold weight that goes to stock
   grossPoints: Number, stonePoints: Number, // information only; stone is never subtracted
-  ratePerGram: Number, goldValue: Number, makingCharge: Number, total: Number,
+  ratePerBhori: Number, ratePerGram: Number, goldValue: Number, makingCharge: Number, total: Number,
   item: { type: ObjectId, ref: 'ProductItem' }, // set on confirmation
 }, { _id: false });
 

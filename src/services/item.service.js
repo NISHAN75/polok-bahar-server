@@ -29,7 +29,7 @@ async function shape(items, fixedProduct) {
   return items.map((item) => {
     const product = fixedProduct ?? item.product;
     const rate = rates.get(`${item.metal}:${item.purity}`);
-    const price = rate ? priceItem({ points: item.netPoints, ratePerGram: rate.ratePerGram, makingCharge: product.makingCharge, otherCharges: product.otherCharges }) : null;
+    const price = rate ? priceItem({ points: item.netPoints, ratePerBhori: rate.ratePerBhori, makingCharge: product.makingCharge, otherCharges: product.otherCharges }) : null;
     return {
       _id: item._id,
       productId: product._id,
@@ -46,7 +46,7 @@ async function shape(items, fixedProduct) {
       net: part(item.netPoints), // { vori, ana, roti, point, points, grams }
       goldValue: price?.goldValue ?? null,
       sellingPrice: price?.total ?? null, // BDT
-      rate: rate ? { ratePerGram: rate.ratePerGram, effectiveDate: rate.effectiveDate, isOld: rate.effectiveDate < dhakaDate() } : null,
+      rate: rate ? { ratePerBhori: rate.ratePerBhori, ratePerGram: rate.ratePerGram, effectiveDate: rate.effectiveDate, isOld: rate.effectiveDate < dhakaDate() } : null,
       createdAt: item.createdAt,
     };
   });

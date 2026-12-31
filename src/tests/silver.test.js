@@ -57,19 +57,25 @@ describe('Silver', { skip }, () => {
 
   it('keeps gold and silver rates apart, and silver has no 24K', async () => {
     const rate = { purity: '22K', effectiveDate: '2026-01-01' };
-    await ok('POST', '/gold-rates', { ...rate, ratePerGram: 15000 });
-    await ok('POST', '/gold-rates', { ...rate, metal: 'silver', ratePerGram: 400 });
+    await ok('POST', '/gold-rates', { ...rate, ratePerBhori: 174960 });
+    await ok('POST', '/gold-rates', { ...rate, metal: 'silver', ratePerBhori: 4665.6 });
     assert.equal((await ok('GET', '/gold-rates/current')).find((r) => r.purity === '22K').rate.ratePerGram, 15000);
     const silver = await ok('GET', '/gold-rates/current?metal=silver');
     assert.deepEqual(silver.map((r) => r.purity), ['22K', '21K', '18K']);
     assert.equal(silver[0].rate.ratePerGram, 400);
-    assert.equal((await call('POST', '/gold-rates', { ...rate, metal: 'silver', purity: '24K', ratePerGram: 1 })).status, 400);
+    assert.equal((await call('POST', '/gold-rates', { ...rate, metal: 'silver', purity: '24K', ratePerBhori: 100 })).status, 400);
     assert.equal((await call('POST', '/products', product('BAD', 'silver', '24K'))).status, 400);
   });
 
   it('adds silver stock and counts it separately', async () => {
     const gold = await ok('POST', '/products', product('G1'));
     const silver = await ok('POST', '/products', product('S1', 'silver'));
+    // Products 2 is a separate list: each menu shows only its own products.
+    await ok('POST', '/products', { ...product('B2'), book: 2 });
+    const skus = async (query) => (await call('GET', `/products?${query}`)).body.data.map((p) => p.sku).sort();
+    assert.deepEqual(await skus('book=1'), ['G1', 'S1']);
+    assert.deepEqual(await skus('book=2'), ['B2']);
+    assert.deepEqual(await skus('limit=10'), ['B2', 'G1', 'S1']);
     assert.deepEqual([gold.metal, silver.metal], ['gold', 'silver']);
     assert.equal((await call('PATCH', `/products/${silver._id}`, { metal: 'gold' })).status, 400);
     assert.equal((await call('POST', `/products/${silver._id}/items`, { items: [{ net: vori, purity: '24K' }] })).status, 400);

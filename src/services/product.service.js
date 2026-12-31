@@ -26,8 +26,11 @@ async function find(id) {
 }
 export const get = async (id) => (await find(id)).toObject();
 
-export async function list({ search, status, category, metal, purity, page, limit }) {
+export async function list({ search, status, category, metal, purity, book, page, limit }) {
   const filter = {};
+  // Products saved before Products 2 existed have no book: they belong to Products.
+  if (book === '1') filter.book = mongoose.trusted({ $ne: 2 });
+  if (book === '2') filter.book = 2;
   if (METALS.includes(metal)) filter.metal = byMetal(metal);
   if (status === 'active' || status === 'inactive') filter.isActive = status === 'active';
   if (PURITIES.includes(purity)) filter.purity = purity;

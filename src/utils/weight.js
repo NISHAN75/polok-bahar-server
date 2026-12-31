@@ -34,8 +34,9 @@ export function gramsText(points) {
 
 export const part = (points) => ({ ...fromPoints(points), points, grams: gramsText(points) });
 
-// Gold value in taka: weight x rate per gram, rounded once, to the nearest paisa.
-export function goldValue(points, ratePerGram) {
-  const paisa = BigInt(points * UNITS_PER_POINT) * BigInt(Math.round(ratePerGram * 100));
-  return Number((paisa + BigInt(UNITS_PER_GRAM / 2)) / BigInt(UNITS_PER_GRAM)) / 100;
+// Gold value in taka: points x bhori rate / 960, rounded once, to the nearest paisa.
+// Priced from the bhori rate itself, so 1 bhori costs exactly the rate entered.
+export function goldValue(points, ratePerBhori) {
+  const paisa = BigInt(points) * BigInt(Math.round(ratePerBhori * 100));
+  return Number((paisa + 480n) / 960n) / 100;
 }

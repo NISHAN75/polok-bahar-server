@@ -17,7 +17,7 @@ export const billablePoints = (item) => item.netPoints;
 // One invoice line from an item, its product and the rate in force: a pure function, no database.
 export function buildLine({ item, product, rate }) {
   const points = billablePoints(item);
-  const price = priceItem({ points, ratePerGram: rate.ratePerGram, makingCharge: product.makingCharge, otherCharges: product.otherCharges });
+  const price = priceItem({ points, ratePerBhori: rate.ratePerBhori, makingCharge: product.makingCharge, otherCharges: product.otherCharges });
   return {
     item: item._id,
     product: product._id,

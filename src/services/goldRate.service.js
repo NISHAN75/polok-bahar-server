@@ -1,6 +1,6 @@
 import mongoose from 'mongoose';
 import { GoldRate } from '../models/GoldRate.js';
-import { dhakaDate, perBhori } from '../utils/goldRate.js';
+import { dhakaDate, perGram } from '../utils/goldRate.js';
 import { byMetal, metalOf, puritiesOf } from '../utils/metal.js';
 
 const newest = { effectiveDate: -1, createdAt: -1, _id: -1 };
@@ -26,5 +26,5 @@ export async function history({ metal, purity, page, limit }) {
   return { data, today: dhakaDate(), pagination: { page: current, limit: size, total, pages: Math.max(Math.ceil(total / size), 1) } };
 }
 
-export const create = ({ metal, purity, ratePerGram, effectiveDate }, userId) =>
-  GoldRate.create({ metal: metalOf(metal), purity, ratePerGram, effectiveDate, ratePerBhori: perBhori(ratePerGram), createdBy: userId });
+export const create = ({ metal, purity, ratePerBhori, effectiveDate }, userId) =>
+  GoldRate.create({ metal: metalOf(metal), purity, ratePerBhori, effectiveDate, ratePerGram: perGram(ratePerBhori), createdBy: userId });

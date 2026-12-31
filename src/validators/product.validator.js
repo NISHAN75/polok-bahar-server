@@ -35,6 +35,10 @@ export const validateProduct = (partial) => (req, res, next) => {
     if (partial) fail('The metal of a product cannot be changed');
     data.metal = METALS.includes(body.metal) ? body.metal : fail('Invalid metal');
   }
+  if (body.book !== undefined) {
+    if (partial) fail('The product list cannot be changed');
+    data.book = [1, 2].includes(body.book) ? body.book : fail('Invalid book');
+  }
   if (body.purity !== undefined) data.purity = PURITIES.includes(body.purity) ? body.purity : fail('Invalid purity');
   if (body.isActive !== undefined) data.isActive = typeof body.isActive === 'boolean' ? body.isActive : fail('isActive must be true or false');
   if (!partial) for (const field of required) if (data[field] === undefined) fail(`${field} is required`);

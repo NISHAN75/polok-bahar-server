@@ -43,7 +43,7 @@ export function validatePurchase(req, res, next) {
   if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(date)) || !new Date(date).toISOString().startsWith(date)) fail('Invalid date');
   if (!Array.isArray(body.items) || body.items.length < 1 || body.items.length > 50) fail('Send 1 to 50 items');
   const items = body.items.map((raw) => {
-    only(raw, ['productId', 'description', 'purity', 'gold', 'gross', 'stone', 'ratePerGram', 'makingCharge']);
+    only(raw, ['productId', 'description', 'purity', 'gold', 'gross', 'stone', 'ratePerBhori', 'makingCharge']);
     if (!isId(raw.productId)) fail('Choose a product');
     if (!PURITIES.includes(raw.purity)) fail('Invalid purity');
     const points = weight(raw.gold, 'gold weight');
@@ -53,7 +53,7 @@ export function validatePurchase(req, res, next) {
       description: text(raw.description, 'description', 200),
       grossPoints: raw.gross === undefined ? points : weight(raw.gross, 'gross weight'),
       stonePoints: weight(raw.stone, 'stone weight'),
-      ratePerGram: money(raw.ratePerGram, 'gold rate', 0.01),
+      ratePerBhori: money(raw.ratePerBhori, 'gold rate', 1),
       makingCharge: money(raw.makingCharge ?? 0, 'making charge', 0),
     };
   });

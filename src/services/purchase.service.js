@@ -4,6 +4,7 @@ import { ProductItem } from '../models/ProductItem.js';
 import { Purchase, PurchaseCounter } from '../models/Purchase.js';
 import { Supplier } from '../models/Supplier.js';
 import { AppError } from '../utils/AppError.js';
+import { perGram } from '../utils/goldRate.js';
 import { puritiesOf } from '../utils/metal.js';
 import { normalizeMobile } from '../utils/mobile.js';
 import { addMoney, priceItem } from '../utils/pricing.js';
@@ -66,8 +67,8 @@ async function build({ supplierId, items, ...rest }) {
     const product = products.find((p) => String(p._id) === productId);
     if (!product) throw new AppError(404, 'Product not found');
     if (!puritiesOf(product.metal).includes(line.purity)) throw new AppError(400, 'This purity does not exist for this metal');
-    const { goldValue, total } = priceItem({ points: line.points, ratePerGram: line.ratePerGram, makingCharge: line.makingCharge, otherCharges: 0 });
-    return { ...line, metal: product.metal, product: product._id, sku: product.sku, productName: { bn: product.nameBn, en: product.nameEn }, category: { bn: product.category?.nameBn, en: product.category?.nameEn }, goldValue, total };
+    const { goldValue, total } = priceItem({ points: line.points, ratePerBhori: line.ratePerBhori, makingCharge: line.makingCharge, otherCharges: 0 });
+    return { ...line, metal: product.metal, product: product._id, sku: product.sku, productName: { bn: product.nameBn, en: product.nameEn }, category: { bn: product.category?.nameBn, en: product.category?.nameEn }, ratePerGram: perGram(line.ratePerBhori), goldValue, total };
   });
   const { name, mobile, address, company } = supplier;
   return { ...rest, supplier: supplier._id, supplierInfo: { name, mobile, address, company }, items: lines, grandTotal: addMoney(lines.map((l) => l.total)) };

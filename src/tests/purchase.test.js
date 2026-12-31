@@ -161,7 +161,7 @@ describe('Purchases (Phase 07)', { skip }, () => {
   async function draft(n = 2) {
     const product = await makeProduct();
     const supplier = (await post('/suppliers', 'manager', { name: 'Karim', mobile: '01712345678', address: 'Chattogram' })).body.data;
-    const line = { productId: product.id, purity: '22K', gold: { vori: 1 }, stone: { ana: 1 }, ratePerGram: 9000, makingCharge: 100 };
+    const line = { productId: product.id, purity: '22K', gold: { vori: 1 }, stone: { ana: 1 }, ratePerBhori: 104976, makingCharge: 100 };
     const body = { supplierId: supplier._id, date: '2026-12-20', items: Array.from({ length: n }, () => line) };
     const res = await post('/purchases', 'manager', body);
     assert.equal(res.status, 201, res.body.message);

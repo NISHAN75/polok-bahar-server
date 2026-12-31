@@ -16,6 +16,8 @@ const schema = new mongoose.Schema({
   descriptionEn: text(1000),
   metal: metalField({ immutable: true }),
   purity: { type: String, required: true, enum: PURITIES },
+  // Which product menu lists it: Products (1) or Products 2 (2). Stock and sales include both.
+  book: { type: Number, enum: [1, 2], default: 1, immutable: true },
   makingCharge: amount(0, 100000000),
   otherCharges: amount(0, 100000000),
   // Set only by the system, to hand out serial numbers. It is not a quantity.
